@@ -18,6 +18,7 @@ package com.openapps.fintrack.domain.usecase
 
 import com.openapps.fintrack.data.*
 import com.openapps.fintrack.domain.model.CcCycleInfo
+import com.openapps.fintrack.domain.model.calculateCcCycle
 import com.openapps.fintrack.domain.repository.FinanceRepository
 import kotlinx.coroutines.flow.*
 import java.time.LocalDate
@@ -48,20 +49,14 @@ class GetCcCycleInfoUseCase @Inject constructor(
 
     private fun calculateCycleInfo(account: Account): Flow<CcCycleInfo> {
         val today = LocalDate.now()
-        val endDay = account.billingCycleEnd?.toIntOrNull() ?: 30
+        val endDay = account.billingCycleEnd?.toIntOrNull()
+        val startDay = account.billingCycleStart?.toIntOrNull()
         val dueDays = account.paymentDueDate?.toIntOrNull() ?: 20
 
-        var cycleEnd = try {
-            val lastDay = today.lengthOfMonth()
-            LocalDate.of(today.year, today.monthValue, endDay.coerceAtMost(lastDay))
-        } catch (e: Exception) { today }
-
-        if (cycleEnd.isBefore(today)) {
-            cycleEnd = cycleEnd.plusMonths(1)
-        }
-        
-        val cycleStart = cycleEnd.minusMonths(1).plusDays(1)
-        val dueDate = cycleEnd.plusDays(dueDays.toLong())
+        val cycleDates = calculateCcCycle(today, startDay, endDay, dueDays)
+        val cycleStart = cycleDates.currentCycleStart
+        val cycleEnd = cycleDates.currentCycleEnd
+        val dueDate = cycleDates.nextDueDate
 
         val startStr = cycleStart.format(java.time.format.DateTimeFormatter.ISO_DATE)
         val endStr = cycleEnd.format(java.time.format.DateTimeFormatter.ISO_DATE)

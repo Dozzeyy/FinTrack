@@ -27,7 +27,7 @@ enum class MetricAggregation { SUM, AVERAGE, LAST }
 
 data class PerformanceMetricData(
     val name: String,
-    val periodValues: Map<String, Double>, // date (yyyy-MM-dd) -> value
+    val periodValues: Map<String, Double>,
     val unit: String = "",
     val aggregation: MetricAggregation = MetricAggregation.SUM
 )

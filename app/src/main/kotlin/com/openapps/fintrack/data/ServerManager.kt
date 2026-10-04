@@ -22,6 +22,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -51,6 +52,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
+import com.openapps.fintrack.cert.x509.X509SelfSignedGenerator
+import java.io.FileOutputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.net.NetworkInterface
@@ -163,7 +166,7 @@ class ServerManager(private val context: Context, private val repository: Financ
 
     private val NOTIFICATION_ID = 888
 
-    fun startServer(httpPort: Int = 8080, httpsPort: Int = 8443) {
+    fun startServerInternal(httpPort: Int = 8080, httpsPort: Int = 8443) {
         if (_isRunning.value) return
         _serverError.value = null
 
@@ -171,25 +174,34 @@ class ServerManager(private val context: Context, private val repository: Financ
         _httpUrl.value = "http://$ip:$httpPort"
         _httpsUrl.value = "https://$ip:$httpsPort"
         Log.d("ServerManager", "Starting server on ${_httpUrl.value} and ${_httpsUrl.value}")
+        addLog("Server", "Starting on http://$ip:$httpPort & https://$ip:$httpsPort...")
 
-        ensureJksProvider()
         val keyStoreFile = File(context.filesDir, "fintrack_keystore.jks")
         val keyStore: java.security.KeyStore? = try {
             if (!keyStoreFile.exists()) {
-                generateCertificate(
-                    file = keyStoreFile,
-                    keyAlias = "fintrack",
-                    keyPassword = "changeit",
-                    jksPassword = "changeit"
-                )
+                val ks = X509SelfSignedGenerator.newSelfSignedKeyStore("fintrack", "changeit", "fintrack")
+                FileOutputStream(keyStoreFile).use { fos ->
+                    ks.store(fos, "changeit".toCharArray())
+                }
+                ks
             } else {
-                java.security.KeyStore.getInstance("JKS").apply {
+                java.security.KeyStore.getInstance("PKCS12").apply {
                     keyStoreFile.inputStream().use { load(it, "changeit".toCharArray()) }
                 }
             }
         } catch (e: Exception) {
-            Log.e("ServerManager", "KeyStore initialization failed", e)
-            null
+            Log.e("ServerManager", "KeyStore initialization failed, regenerating...", e)
+            try {
+                if (keyStoreFile.exists()) keyStoreFile.delete()
+                val ks = X509SelfSignedGenerator.newSelfSignedKeyStore("fintrack", "changeit", "fintrack")
+                FileOutputStream(keyStoreFile).use { fos ->
+                    ks.store(fos, "changeit".toCharArray())
+                }
+                ks
+            } catch (ex: Exception) {
+                Log.e("ServerManager", "KeyStore regeneration failed", ex)
+                null
+            }
         }
 
         serverJob = serverScope.launch {
@@ -205,17 +217,57 @@ class ServerManager(private val context: Context, private val repository: Financ
         }
 
         try {
-            server = embeddedServer(Netty, port = httpPort, host = "0.0.0.0") {
-                install(ContentNegotiation) { json() }
+            val env = applicationEnvironment {}
+            server = embeddedServer(Netty, environment = env, configure = {
+                runningLimit = 32
+                tcpKeepAlive = true
+                connector {
+                    host = "0.0.0.0"
+                    port = httpPort
+                }
+                if (keyStore != null) {
+                    try {
+                        sslConnector(
+                            keyStore = keyStore,
+                            keyAlias = "fintrack",
+                            keyStorePassword = { "changeit".toCharArray() },
+                            privateKeyPassword = { "changeit".toCharArray() }
+                        ) {
+                            host = "0.0.0.0"
+                            port = httpsPort
+                        }
+                    } catch (e: Exception) {
+                        Log.e("ServerManager", "Failed to add SSL connector", e)
+                    }
+                }
+            }) {
+                install(ContentNegotiation) {
+                    json(
+                        kotlinx.serialization.json.Json {
+                            prettyPrint = false
+                            isLenient = true
+                            ignoreUnknownKeys = true
+                        }
+                    )
+                }
                 install(CORS) {
                     anyHost()
                     allowHeader(HttpHeaders.Authorization)
                     allowHeader(HttpHeaders.ContentType)
                     allowHeader("authorization")
+                    allowHeader(HttpHeaders.Accept)
+                    allowHeader(HttpHeaders.Origin)
+                    allowHeader(HttpHeaders.AccessControlAllowOrigin)
+                    allowHeader("X-Requested-With")
                     allowMethod(HttpMethod.Options)
                     allowMethod(HttpMethod.Get)
                     allowMethod(HttpMethod.Post)
+                    allowMethod(HttpMethod.Put)
+                    allowMethod(HttpMethod.Delete)
+                    allowMethod(HttpMethod.Patch)
                     exposeHeader("X-Debug-Reason")
+                    exposeHeader("X-Server-Time")
+                    allowNonSimpleContentTypes = true
                 }
                 install(Authentication) {
                     jwt("auth-jwt") {
@@ -236,6 +288,11 @@ class ServerManager(private val context: Context, private val repository: Financ
 
                 routing {
                     get("/") {
+                        this@ServerManager.addLog("Web", "Client loaded index.html")
+                        call.respondText(this@ServerManager.getWebClientHtml(), ContentType.Text.Html)
+                    }
+
+                    get("/index.html") {
                         this@ServerManager.addLog("Web", "Client loaded index.html")
                         call.respondText(this@ServerManager.getWebClientHtml(), ContentType.Text.Html)
                     }
@@ -285,6 +342,16 @@ class ServerManager(private val context: Context, private val repository: Financ
                             } else {
                                 call.respond(PairingStatusResponse(authorized = false, echo_id = id))
                             }
+                        } else {
+                            call.respond(HttpStatusCode.NotFound)
+                        }
+                    }
+
+                    get("/{path...}") {
+                        val path = call.parameters["path"] ?: ""
+                        if (!path.startsWith("api") && !path.startsWith("pairing")) {
+                            this@ServerManager.addLog("Web", "Client loaded index.html (fallback for /$path)")
+                            call.respondText(this@ServerManager.getWebClientHtml(), ContentType.Text.Html)
                         } else {
                             call.respond(HttpStatusCode.NotFound)
                         }
@@ -485,21 +552,35 @@ class ServerManager(private val context: Context, private val repository: Financ
 
             serverScope.launch {
                 try {
-                    server?.start(wait = true)
+                    server?.start(wait = false)
+                    addLog("Server", "Server online at http://$ip:$httpPort")
                 } catch (e: Exception) {
                     Log.e("ServerManager", "Server failed to start", e)
+                    addLog("Error", "Start failed: ${e.localizedMessage}")
                     withContext(Dispatchers.Main) {
                         _isRunning.value = false
                         _serverError.value = "Start failed: ${e.localizedMessage}"
-                        hideNotification()
+                        stopServer()
                     }
                 }
             }
             _isRunning.value = true
-            showPersistentNotification()
         } catch (e: Exception) {
+            addLog("Error", "Init failed: ${e.localizedMessage}")
             _serverError.value = "Init failed: ${e.localizedMessage}"
             _isRunning.value = false
+        }
+    }
+
+    fun startServer(httpPort: Int = 8080, httpsPort: Int = 8443) {
+        val intent = Intent(context, ServerService::class.java).apply {
+            putExtra("httpPort", httpPort)
+            putExtra("httpsPort", httpsPort)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            context.startForegroundService(intent)
+        } else {
+            context.startService(intent)
         }
     }
 
@@ -538,13 +619,18 @@ class ServerManager(private val context: Context, private val repository: Financ
     }
 
     private fun addLog(client: String, reason: String) {
-        _terminationLogs.value = (listOf(TerminationLog(System.currentTimeMillis(), client, reason)) + _terminationLogs.value).take(15)
+        _terminationLogs.value = (listOf(TerminationLog(System.currentTimeMillis(), client, reason)) + _terminationLogs.value).take(30)
+    }
+
+    fun clearLogs() {
+        _terminationLogs.value = emptyList()
     }
 
     fun authorizePairing(pairingId: String): Boolean {
         val id = pairingId.trim().lowercase().removePrefix("fintrack:")
         if (pendingPairings.containsKey(id)) {
             pendingPairings[id] = true
+            addLog("Auth", "Pairing authorized for $id")
             return true
         }
         return false
@@ -552,27 +638,38 @@ class ServerManager(private val context: Context, private val repository: Financ
 
     fun disconnectClient(ip: String) {
         _activeClients.value = _activeClients.value.toMutableMap().apply { remove(ip) }
+        addLog("Client", "Client disconnected: $ip")
     }
 
-    fun stopServer() {
+    fun stopServerSync() {
         if (_isStopping.value) return
         _isStopping.value = true
-        serverScope.launch {
-            try {
-                server?.stop(500, 1000)
-                server = null
-            } catch (e: Exception) {
-                Log.e("ServerManager", "Error stopping server", e)
-            }
+        try {
+            server?.stop(500, 1000)
+            server = null
+            addLog("Server", "Server stopped")
+        } catch (e: Exception) {
+            Log.e("ServerManager", "Error stopping server", e)
+        } finally {
             serverJob?.cancel()
             serverJob = null
             _isRunning.value = false
             _httpUrl.value = null
             _activeClients.value = emptyMap()
             pendingPairings.clear()
-            hideNotification()
             _isStopping.value = false
         }
+    }
+
+    fun stopServerInternal() {
+        if (_isStopping.value) return
+        serverScope.launch {
+            stopServerSync()
+        }
+    }
+
+    fun stopServer() {
+        context.stopService(Intent(context, ServerService::class.java))
     }
 
     fun restartServer(httpPort: Int = 8080, httpsPort: Int = 8443) {
@@ -591,7 +688,6 @@ class ServerManager(private val context: Context, private val repository: Financ
                 _httpUrl.value = null
                 _activeClients.value = emptyMap()
                 pendingPairings.clear()
-                hideNotification()
                 _isStopping.value = false
             }
             startServer(httpPort, httpsPort)
@@ -600,14 +696,46 @@ class ServerManager(private val context: Context, private val repository: Financ
 
     private fun getLocalIpAddress(): String? {
         try {
-            val interfaces = NetworkInterface.getNetworkInterfaces()
+            val wifiManager = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+            val wifiIp = wifiManager?.connectionInfo?.ipAddress ?: 0
+            if (wifiIp != 0) {
+                val formattedIp = String.format(
+                    Locale.US, "%d.%d.%d.%d",
+                    wifiIp and 0xff,
+                    wifiIp shr 8 and 0xff,
+                    wifiIp shr 16 and 0xff,
+                    wifiIp shr 24 and 0xff
+                )
+                if (formattedIp != "0.0.0.0") return formattedIp
+            }
+
+            val interfaces = NetworkInterface.getNetworkInterfaces()?.toList() ?: emptyList()
+    
             for (intf in interfaces) {
                 if (!intf.isUp || intf.isLoopback) continue
-                for (addr in intf.inetAddresses) {
-                    if (!addr.isLoopbackAddress && addr is java.net.Inet4Address) return addr.hostAddress
+                val name = intf.name.lowercase()
+                if (name.startsWith("wlan") || name.startsWith("eth") || name.startsWith("ap") || name.startsWith("softap")) {
+                    for (addr in intf.inetAddresses) {
+                        if (!addr.isLoopbackAddress && addr is java.net.Inet4Address) {
+                            return addr.hostAddress
+                        }
+                    }
                 }
             }
-        } catch (ex: Exception) {}
+
+            for (intf in interfaces) {
+                if (!intf.isUp || intf.isLoopback) continue
+                val name = intf.name.lowercase()
+                if (name.startsWith("rmnet") || name.startsWith("ccmnni") || name.startsWith("tun") || name.startsWith("dummy") || name.startsWith("p2p")) continue
+                for (addr in intf.inetAddresses) {
+                    if (!addr.isLoopbackAddress && addr is java.net.Inet4Address) {
+                        return addr.hostAddress
+                    }
+                }
+            }
+        } catch (ex: Exception) {
+            Log.e("ServerManager", "Error getting IP address", ex)
+        }
         return null
     }
 
@@ -657,25 +785,14 @@ class ServerManager(private val context: Context, private val repository: Financ
         isReconciled = dto.isReconciled
     )
 
-    private fun ensureJksProvider() {
-        if (java.security.Security.getProvider("JKSProvider") != null) return
-        try {
-            val bcProvider = java.security.Security.getProvider("BC")
-            if (bcProvider != null) {
-                val provider = object : java.security.Provider("JKSProvider", 1.0, "JKS Provider") {}
-                val pkcs12Class = bcProvider.get("KeyStore.PKCS12") ?: "com.android.org.bouncycastle.jcajce.provider.keystore.pkcs12.PKCS12KeyStoreSpi\$BC"
-                provider.put("KeyStore.JKS", pkcs12Class)
-                java.security.Security.addProvider(provider)
-            }
-        } catch (e: Exception) {
-            Log.e("ServerManager", "Failed to register JKSProvider", e)
-        }
-    }
+    @Volatile private var cachedWebClientHtml: String? = null
 
     private fun getWebClientHtml(): String {
-        return try {
+        return cachedWebClientHtml ?: try {
             context.assets.open("web_client.html").bufferedReader().use { it.readText() }
+                .also { cachedWebClientHtml = it }
         } catch (e: Exception) {
+            Log.e("ServerManager", "Error reading web_client.html asset", e)
             "<html><body><h1>Error loading web client</h1><p>${e.message}</p></body></html>"
         }
     }

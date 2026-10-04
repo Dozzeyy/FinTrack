@@ -119,7 +119,9 @@ class AddTransactionUseCase @Inject constructor(
                 note = data.note,
                 tags = data.tags,
                 fdLast4 = data.fdLast4,
-                fdMaturityDate = data.fdMaturityDate
+                fdMaturityDate = data.fdMaturityDate,
+                odometerValue = data.odometerValue,
+                fuelPricePerLiter = data.fuelPricePerLiter
             )
         }
         repository.insertTransactionLines(transactionLines)
@@ -149,10 +151,10 @@ class AddTransactionUseCase @Inject constructor(
                 val alreadyCleared = repository.getInvoicesForParty(invTxnHeader.partyId ?: 0, "9999-12-31").first()
                     .find { it.detail.transaction.transactionNumber == invTxnHeader.transactionNumber }?.totalCleared ?: 0L
 
-                val outstanding = (invTxnLine.line.amountMinorUnits ?: (invTxnLine.line.amount * 100).toLong()) - alreadyCleared
+                val outstanding = (invTxnLine.line.amountMinorUnits ?: kotlin.math.round(invTxnLine.line.amount * 100.0).toLong()) - alreadyCleared
                 if (outstanding <= 0) continue
 
-                val remainingToClearMinor = (remainingToClear * 100).toLong()
+                val remainingToClearMinor = kotlin.math.round(remainingToClear * 100.0).toLong()
                 val toClearNowMinor = minOf(remainingToClearMinor, outstanding)
 
                 repository.insertInvoiceClearance(
@@ -185,5 +187,7 @@ data class TransactionLineData(
     val note: String? = null,
     val tags: String? = null,
     val fdLast4: String? = null,
-    val fdMaturityDate: String? = null
+    val fdMaturityDate: String? = null,
+    val odometerValue: Double? = null,
+    val fuelPricePerLiter: Double? = null
 )

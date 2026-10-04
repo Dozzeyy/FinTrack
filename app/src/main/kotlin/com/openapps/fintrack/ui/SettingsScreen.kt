@@ -87,6 +87,7 @@ fun SettingsScreen(viewModel: ExpenseViewModel, onBack: () -> Unit, onNavigate: 
             val themes = listOf("Light", "Dark", "OLED")
             var themeExpanded by remember { mutableStateOf(false) }
             var showColorPicker by remember { mutableStateOf(false) }
+            var showSurfaceColorPicker by remember { mutableStateOf(false) }
             
             val languages = mapOf("en" to "English", "es" to "Español", "de" to "Deutsch", "zh" to "中文", "ru" to "Русский")
             var langExpanded by remember { mutableStateOf(false) }
@@ -128,8 +129,8 @@ fun SettingsScreen(viewModel: ExpenseViewModel, onBack: () -> Unit, onNavigate: 
                 }
             }
 
-            Row(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                Box(modifier = Modifier.fillMaxWidth()) {
+            Row(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(modifier = Modifier.weight(1f)) {
                     OutlinedButton(
                         onClick = { langExpanded = true },
                         modifier = Modifier.fillMaxWidth()
@@ -148,6 +149,18 @@ fun SettingsScreen(viewModel: ExpenseViewModel, onBack: () -> Unit, onNavigate: 
                         }
                     }
                 }
+
+                Box(modifier = Modifier.weight(1f)) {
+                    OutlinedButton(
+                        onClick = { showSurfaceColorPicker = true },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        val currentSurf = if (viewModel.currentSurfaceColor != 0) Color(viewModel.currentSurfaceColor) else MaterialTheme.colorScheme.surface
+                        Icon(Icons.Default.FormatPaint, null, tint = currentSurf)
+                        Spacer(Modifier.width(8.dp))
+                        Text("UI Background")
+                    }
+                }
             }
 
             if (showColorPicker) {
@@ -158,7 +171,8 @@ fun SettingsScreen(viewModel: ExpenseViewModel, onBack: () -> Unit, onNavigate: 
 
                 AlertDialog(
                     onDismissRequest = { showColorPicker = false },
-                    title = { Text(stringResource(R.string.settings_color_picker_title)) },
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    title = { Text(stringResource(R.string.settings_color_picker_title), color = MaterialTheme.colorScheme.primary) },
                     text = {
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Box(modifier = Modifier.size(100.dp, 40.dp).background(currentColor, MaterialTheme.shapes.small).border(1.dp, Color.Gray, MaterialTheme.shapes.small))
@@ -185,6 +199,53 @@ fun SettingsScreen(viewModel: ExpenseViewModel, onBack: () -> Unit, onNavigate: 
                     },
                     dismissButton = {
                         TextButton(onClick = { showColorPicker = false }) { Text(stringResource(R.string.btn_cancel)) }
+                    }
+                )
+            }
+
+            if (showSurfaceColorPicker) {
+                val initialColor = if (viewModel.currentSurfaceColor != 0) Color(viewModel.currentSurfaceColor) else MaterialTheme.colorScheme.surface
+                var red by remember { mutableFloatStateOf(initialColor.red * 255f) }
+                var green by remember { mutableFloatStateOf(initialColor.green * 255f) }
+                var blue by remember { mutableFloatStateOf(initialColor.blue * 255f) }
+                val currentColor = Color(red.toInt(), green.toInt(), blue.toInt())
+
+                AlertDialog(
+                    onDismissRequest = { showSurfaceColorPicker = false },
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    title = { Text("UI Background Color", color = MaterialTheme.colorScheme.primary) },
+                    text = {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Box(modifier = Modifier.size(100.dp, 40.dp).background(currentColor, MaterialTheme.shapes.small).border(1.dp, Color.Gray, MaterialTheme.shapes.small))
+                            
+                            Column {
+                                Text("Red: ${red.toInt()}", style = MaterialTheme.typography.labelSmall)
+                                Slider(value = red, onValueChange = { red = it }, valueRange = 0f..255f)
+                            }
+                            Column {
+                                Text("Green: ${green.toInt()}", style = MaterialTheme.typography.labelSmall)
+                                Slider(value = green, onValueChange = { green = it }, valueRange = 0f..255f)
+                            }
+                            Column {
+                                Text("Blue: ${blue.toInt()}", style = MaterialTheme.typography.labelSmall)
+                                Slider(value = blue, onValueChange = { blue = it }, valueRange = 0f..255f)
+                            }
+                            TextButton(onClick = {
+                                viewModel.updateSurfaceColor(0)
+                                showSurfaceColorPicker = false
+                            }) {
+                                Text("Reset to Default", color = Color.Gray)
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        Button(onClick = {
+                            viewModel.updateSurfaceColor(currentColor.toArgb())
+                            showSurfaceColorPicker = false
+                        }) { Text(stringResource(R.string.btn_apply)) }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showSurfaceColorPicker = false }) { Text(stringResource(R.string.btn_cancel)) }
                     }
                 )
             }
@@ -621,7 +682,7 @@ fun SettingsScreen(viewModel: ExpenseViewModel, onBack: () -> Unit, onNavigate: 
                 AlertDialog(
                     onDismissRequest = { showErrorDialog = false },
                     title = { Text(stringResource(R.string.settings_server_error)) },
-                    text = { Text(serverError!!) },
+                    text = { Text(serverError.orEmpty()) },
                     confirmButton = {
                         TextButton(onClick = { showErrorDialog = false }) {
                             Text(stringResource(R.string.btn_ok))
@@ -690,21 +751,21 @@ fun SettingsScreen(viewModel: ExpenseViewModel, onBack: () -> Unit, onNavigate: 
                 Column(modifier = Modifier.fillMaxWidth().padding(top = 16.dp)) {
                     Text(stringResource(R.string.settings_conn_url), style = MaterialTheme.typography.labelSmall)
                     
-                    if (httpUrl != null) {
+                    httpUrl?.let { url ->
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                            Text(httpUrl!!, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                            Text(url, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                             IconButton(onClick = { 
-                                clipboardManager.setText(AnnotatedString(httpUrl!!))
+                                clipboardManager.setText(AnnotatedString(url))
                                 Toast.makeText(context, context.getString(R.string.msg_copied), Toast.LENGTH_SHORT).show()
                             }) { Icon(Icons.Default.ContentCopy, stringResource(R.string.label_copy)) }
                         }
                     }
                     
-                    if (httpsUrl != null) {
+                    httpsUrl?.let { url ->
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                            Text(httpsUrl!!, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                            Text(url, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
                             IconButton(onClick = { 
-                                clipboardManager.setText(AnnotatedString(httpsUrl!!))
+                                clipboardManager.setText(AnnotatedString(url))
                                 Toast.makeText(context, context.getString(R.string.msg_copied), Toast.LENGTH_SHORT).show()
                             }) { Icon(Icons.Default.ContentCopy, stringResource(R.string.label_copy)) }
                         }
@@ -758,21 +819,64 @@ fun SettingsScreen(viewModel: ExpenseViewModel, onBack: () -> Unit, onNavigate: 
                         }
                     }
 
-                    if (terminationLogs.isNotEmpty()) {
-                        Spacer(Modifier.height(16.dp))
-                        Text(stringResource(R.string.settings_termination_logs), style = MaterialTheme.typography.titleSmall)
+                    Spacer(Modifier.height(16.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Connection & Activity Logs", style = MaterialTheme.typography.titleSmall)
+                        if (terminationLogs.isNotEmpty()) {
+                            TextButton(onClick = { viewModel.clearServerLogs() }) {
+                                Text("Clear")
+                            }
+                        }
+                    }
+
+                    if (terminationLogs.isEmpty()) {
+                        Text("No logs recorded yet. Connect a web client to view activity.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                    } else {
                         terminationLogs.forEach { log ->
+                            val isError = log.client.equals("Error", true) || log.reason.lowercase().contains("error") || log.reason.lowercase().contains("failed")
+                            val badgeColor = when (log.client.uppercase()) {
+                                "SERVER" -> MaterialTheme.colorScheme.primary
+                                "WEB" -> MaterialTheme.colorScheme.secondary
+                                "PAIRING", "AUTH" -> MaterialTheme.colorScheme.tertiary
+                                "API", "GET", "POST", "DELETE" -> MaterialTheme.colorScheme.outline
+                                "ERROR" -> MaterialTheme.colorScheme.error
+                                else -> MaterialTheme.colorScheme.primary
+                            }
                             Surface(
                                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
                                 shape = MaterialTheme.shapes.medium,
                                 modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)
                             ) {
                                 Column(modifier = Modifier.padding(8.dp)) {
-                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                        Text(log.client, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                                        Text(java.time.Instant.ofEpochMilli(log.timestamp).atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss")), style = MaterialTheme.typography.labelSmall)
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        Surface(
+                                            color = badgeColor.copy(alpha = 0.2f),
+                                            shape = MaterialTheme.shapes.small
+                                        ) {
+                                            Text(
+                                                log.client,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = badgeColor,
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                        Text(
+                                            java.time.Instant.ofEpochMilli(log.timestamp).atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss")),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color.Gray
+                                        )
                                     }
-                                    Text(log.reason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        log.reason,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                                    )
                                 }
                             }
                         }

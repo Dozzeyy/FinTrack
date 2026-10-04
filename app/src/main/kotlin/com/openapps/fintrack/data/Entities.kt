@@ -62,7 +62,10 @@ data class MajorHead(
 
 @Entity(
     tableName = "minor_heads", 
-    indices = [androidx.room.Index(value = ["name", "majorHeadId"], unique = true)],
+    indices = [
+        androidx.room.Index("majorHeadId"),
+        androidx.room.Index(value = ["name", "majorHeadId"], unique = true)
+    ],
     foreignKeys = [
         ForeignKey(entity = MajorHead::class, parentColumns = ["id"], childColumns = ["majorHeadId"], onDelete = ForeignKey.CASCADE)
     ]
@@ -128,6 +131,7 @@ data class Budget(
 @Entity(
     tableName = "budget_categories",
     primaryKeys = ["budgetId", "categoryId"],
+    indices = [androidx.room.Index("categoryId")],
     foreignKeys = [
         ForeignKey(entity = Budget::class, parentColumns = ["id"], childColumns = ["budgetId"], onDelete = ForeignKey.CASCADE),
         ForeignKey(entity = Category::class, parentColumns = ["id"], childColumns = ["categoryId"], onDelete = ForeignKey.CASCADE)
@@ -141,6 +145,7 @@ data class BudgetCategory(
 @Entity(
     tableName = "budget_accounts",
     primaryKeys = ["budgetId", "accountId"],
+    indices = [androidx.room.Index("accountId")],
     foreignKeys = [
         ForeignKey(entity = Budget::class, parentColumns = ["id"], childColumns = ["budgetId"], onDelete = ForeignKey.CASCADE),
         ForeignKey(entity = Account::class, parentColumns = ["id"], childColumns = ["accountId"], onDelete = ForeignKey.CASCADE)
@@ -165,6 +170,7 @@ data class TemplateHeader(
 
 @Entity(
     tableName = "template_lines",
+    indices = [androidx.room.Index("headerId")],
     foreignKeys = [
         ForeignKey(entity = TemplateHeader::class, parentColumns = ["id"], childColumns = ["headerId"], onDelete = ForeignKey.CASCADE)
     ]
@@ -183,6 +189,7 @@ data class TemplateLine(
 @Entity(
     tableName = "template_tags",
     primaryKeys = ["headerId", "tagId"],
+    indices = [androidx.room.Index("tagId")],
     foreignKeys = [
         ForeignKey(entity = TemplateHeader::class, parentColumns = ["id"], childColumns = ["headerId"], onDelete = ForeignKey.CASCADE),
         ForeignKey(entity = Tag::class, parentColumns = ["id"], childColumns = ["tagId"], onDelete = ForeignKey.CASCADE)
@@ -230,6 +237,11 @@ data class TransactionHeader(
 
 @Entity(
     tableName = "transaction_lines",
+    indices = [
+        androidx.room.Index("headerId"),
+        androidx.room.Index("accountId"),
+        androidx.room.Index("categoryId")
+    ],
     foreignKeys = [
         ForeignKey(entity = TransactionHeader::class, parentColumns = ["id"], childColumns = ["headerId"], onDelete = ForeignKey.CASCADE),
         ForeignKey(entity = Account::class, parentColumns = ["id"], childColumns = ["accountId"], onDelete = ForeignKey.CASCADE),
@@ -258,12 +270,15 @@ data class TransactionLine(
     val isReconciled: Boolean = false,
     val reconciliationStatus: String = "PENDING",
     val fdLast4: String? = null,
-    val fdMaturityDate: String? = null
+    val fdMaturityDate: String? = null,
+    val odometerValue: Double? = null,
+    val fuelPricePerLiter: Double? = null
 )
 
 @Entity(
     tableName = "transaction_tags",
     primaryKeys = ["headerId", "tagId"],
+    indices = [androidx.room.Index("tagId")],
     foreignKeys = [
         ForeignKey(entity = TransactionHeader::class, parentColumns = ["id"], childColumns = ["headerId"], onDelete = ForeignKey.CASCADE),
         ForeignKey(entity = Tag::class, parentColumns = ["id"], childColumns = ["tagId"], onDelete = ForeignKey.CASCADE)
@@ -276,6 +291,10 @@ data class TransactionTag(
 
 @Entity(
     tableName = "transactions",
+    indices = [
+        androidx.room.Index("accountId"),
+        androidx.room.Index("categoryId")
+    ],
     foreignKeys = [
         ForeignKey(entity = Account::class, parentColumns = ["id"], childColumns = ["accountId"], onDelete = ForeignKey.CASCADE),
         ForeignKey(entity = Category::class, parentColumns = ["id"], childColumns = ["categoryId"], onDelete = ForeignKey.SET_NULL)
@@ -311,11 +330,17 @@ data class TransactionLegacy(
     val invoiceNumber: String? = null,
     val dueDays: Int? = null,
     val isReconciled: Boolean = false,
-    val reconciliationStatus: String = "PENDING"
+    val reconciliationStatus: String = "PENDING",
+    val odometerValue: Double? = null,
+    val fuelPricePerLiter: Double? = null
 )
 
 @Entity(
     tableName = "invoice_clearances",
+    indices = [
+        androidx.room.Index("transferTransactionId"),
+        androidx.room.Index("invoiceTransactionId")
+    ],
     foreignKeys = [
         ForeignKey(entity = TransactionHeader::class, parentColumns = ["id"], childColumns = ["transferTransactionId"], onDelete = ForeignKey.CASCADE),
         ForeignKey(entity = TransactionHeader::class, parentColumns = ["id"], childColumns = ["invoiceTransactionId"], onDelete = ForeignKey.CASCADE)
@@ -424,6 +449,7 @@ data class LoanRepayment(
     val transactionId: Int? = null, // Linked transaction
     val isScheduled: Boolean = true,
     val editedAt: Long = System.currentTimeMillis(),
+    val notes: String? = null,
     val isDeleted: Boolean = false
 )
 
@@ -487,6 +513,62 @@ data class FdClearance(
     val redemptionHeaderId: Int,
     val creationHeaderId: Int,
     val amountCleared: Double
+)
+
+@Entity(tableName = "vehicles")
+data class Vehicle(
+    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    val name: String,
+    val estimatedMileage: Double = 0.0,
+    val regDate: String,
+    val regExpiryDate: String,
+    val regCertNo: String? = null,
+    val chassisNo: String? = null,
+    val engineNo: String? = null,
+    val fuelCategoryId: Int? = null,
+    val currentOdometer: Double = 0.0,
+    val fuelLeft: Double = 0.0,
+    val lastRefuelOdometer: Double = 0.0,
+    val estimatedRunCapability: Double = 0.0,
+    val mileage: Double = 0.0,
+    val editedAt: Long = System.currentTimeMillis(),
+    val isDeleted: Boolean = false
+)
+
+@Entity(
+    tableName = "vehicle_maintenance_activities",
+    indices = [androidx.room.Index("vehicleId")],
+    foreignKeys = [
+        ForeignKey(entity = Vehicle::class, parentColumns = ["id"], childColumns = ["vehicleId"], onDelete = ForeignKey.CASCADE)
+    ]
+)
+data class VehicleMaintenanceActivity(
+    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    val vehicleId: Int,
+    val activityName: String,
+    val dateTime: String,
+    val isDirectlyUsageRelated: Boolean = true,
+    val trackingType: String? = null, // "VEHICLE_RUN" or "PASSAGE_OF_TIME"
+    val currentOdometerAtMaintenance: Double? = null,
+    val workKms: Double? = null,
+    val computedValidOdometer: Double? = null,
+    val workMonths: Int? = null,
+    val computedValidDate: String? = null,
+    val editedAt: Long = System.currentTimeMillis(),
+    val isDeleted: Boolean = false
+)
+
+@Entity(
+    tableName = "vehicle_maintenance_transactions",
+    primaryKeys = ["maintenanceId", "transactionNumber"],
+    indices = [androidx.room.Index("transactionNumber")],
+    foreignKeys = [
+        ForeignKey(entity = VehicleMaintenanceActivity::class, parentColumns = ["id"], childColumns = ["maintenanceId"], onDelete = ForeignKey.CASCADE)
+    ]
+)
+data class VehicleMaintenanceTransaction(
+    val maintenanceId: Int,
+    val transactionNumber: String
 )
 
 data class FdDashboardItem(

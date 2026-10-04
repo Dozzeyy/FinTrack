@@ -346,7 +346,7 @@
     <string name="tut_advanced_loan_title">Avanzado: Configuración de Préstamos</string>
     <string name="tut_advanced_loan_content">Vaya a \'Préstamos y Suscripciones\' para configurar préstamos de plazo fijo. La aplicación calculará automáticamente la cuota (principal + interés) y le recordará las fechas de vencimiento. Puede habilitar \'Auto-Registro\' para que las cuotas se deduzcan de sus cuentas automáticamente.</string>
     <string name="tut_advanced_cc_title">Avanzado: Seguimiento de Tarjetas de Crédito</string>
-    <string name="tut_advanced_cc_content">Al crear una cuenta, seleccione \'Tarjeta de Crédito\' como tipo. Ingrese su límite de crédito y ciclo de facturación. La aplicación le alertará si su utilización supera el 30%, ayudándole a mantener una buena puntuación crediticia.</string>
+    <string name="tut_advanced_cc_content" formatted="false">Al crear una cuenta, seleccione \'Tarjeta de Crédito\' como tipo. Ingrese su límite de crédito y ciclo de facturación. La aplicación le alertará si su utilización supera el 30%, ayudándole a mantener una buena puntuación crediticia.</string>
     <string name="tut_best_practices_title">Mejores Prácticas</string>
     <string name="tut_best_practices_content">\u2022 Etiquetas: Use etiquetas para eventos temporales como \'Vacaciones\' o \'Proyecto X\' para rastrear gastos en varias categorías.\n\u2022 Fortaleza de Contraseña: Mantenga su contraseña maestra como una combinación de alfabetos, números, caracteres especiales, mayúsculas y minúsculas.\n\u2022 Respaldos: Respalde regularmente su base de datos en su almacenamiento local y a través de WebDAV por seguridad.</string>
     <string name="title_edit_item">Editar Elemento</string>

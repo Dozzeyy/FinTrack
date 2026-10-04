@@ -103,7 +103,7 @@ class ProcessSmsUseCase @Inject constructor(
                     date = parsed.date.toString(),
                     time = parsed.time.toString(),
                     amount = parsed.amount,
-                    amountMinorUnits = (parsed.amount * 100).toLong(),
+                    amountMinorUnits = kotlin.math.round(parsed.amount * 100.0).toLong(),
                     sender = sender,
                     body = body,
                     merchantName = parsed.merchantName,

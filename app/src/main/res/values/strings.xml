@@ -373,7 +373,7 @@
     <string name="tut_advanced_loan_title">Advanced: Loan Setup</string>
     <string name="tut_advanced_loan_content">Go to \'Loan &amp; Subscriptions\' to set up fixed-term loans. The app will automatically calculate the EMI (principal + interest) and remind you of due dates. You can enable \'Auto-Record\' to have installments deducted from your accounts automatically.</string>
     <string name="tut_advanced_cc_title">Advanced: Credit Card Tracking</string>
-    <string name="tut_advanced_cc_content">When creating an account, select \'Credit Card\' as the type. Input your credit limit and billing cycle. The app will alert you if your utilization exceeds 30%, helping you maintain a healthy credit score.</string>
+    <string name="tut_advanced_cc_content" formatted="false">When creating an account, select \'Credit Card\' as the type. Input your credit limit and billing cycle. The app will alert you if your utilization exceeds 30%, helping you maintain a healthy credit score.</string>
     <string name="tut_best_practices_title">Best Practices</string>
     <string name="tut_best_practices_content">\u2022 Tags: Use tags for temporary events like \'Vacation\' or \'Project X\' to track cross-category spending.\n\u2022 Password Strength: Keep your master password as combination of alphabets, numbers, special characters, upper and lower case.\n\u2022 Backups: Regularly back up your database to your local storage and via WebDAV for safety.</string>
     <string name="title_edit_item">Edit Item</string>
@@ -482,6 +482,14 @@
     <string name="label_subscription">Subscription</string>
     <string name="title_add_loan">Add Loan</string>
     <string name="title_loan_calculator">Loan Calculator</string>
+    <string name="label_use_calculators">Use Calculators</string>
+    <string name="title_select_calculator">What do you want to calculate?</string>
+    <string name="msg_select_outputs">Select output(s) to use in statement:</string>
+    <string name="btn_use_selected_outputs">Use Selected Output(s)</string>
+    <string name="label_total_cashflow">Total Cashflow</string>
+    <string name="label_total_discount_value">Total Discount Value</string>
+    <string name="label_estimated_returns">Estimated Return Amount</string>
+    <string name="label_total_corpus">Total Corpus</string>
     <string name="label_loan_amount">Loan Amount</string>
     <string name="label_tenure">Tenure</string>
     <string name="label_interest_rate_pct" formatted="false">Interest Rate (%)</string>
@@ -698,6 +706,9 @@
     <string name="label_num_transactions">%1$d Transactions</string>
     <string name="title_tags_management">Tags Management</string>
     <string name="btn_create_tag">Create Tag</string>
+    <string name="label_transfer_in">Transfer In</string>
+    <string name="label_transfer_out">Transfer Out</string>
+    <string name="msg_no_tags_found">No tags found. Tap Manage to add tags.</string>
     <string name="label_no_data_chart">No data</string>
     <string name="title_delete_transactions">Delete Transactions</string>
     <string name="msg_delete_transactions_confirm">Are you sure you want to delete %1$d transactions?</string>
@@ -974,7 +985,7 @@
     <string name="fd_maturity_date">Maturity: %1$s</string>
     <string name="fd_na">N/A</string>
     <string name="fd_initial">Initial: %1$s</string>
-    <string name="fd_outstanding">Outstanding: %1$s</string>
+    <string name="fd_outstanding">O/s: %1$s</string>
     <string name="menu_fixed_deposits">Fixed Deposits</string>
 
     <!-- Goals Localization -->
@@ -1017,4 +1028,92 @@
     <string name="title_add_attachment">Add Attachment</string>
     <string name="btn_upload_from_gallery">Upload from gallery</string>
     <string name="btn_capture_from_camera">Capture from camera</string>
+    <string name="label_remaining">Remaining</string>
+    <string name="label_available">Available</string>
+
+    <!-- Financial Calculators Screen & Statement Integration -->
+    <string name="title_financial_calculators">Financial Calculators</string>
+
+    <string name="calc_tab_loan_emi">Loan EMI</string>
+    <string name="calc_tab_sip">SIP</string>
+    <string name="calc_tab_step_up_sip">Step-Up SIP</string>
+    <string name="calc_tab_npv">NPV</string>
+    <string name="calc_tab_fv">FV</string>
+    <string name="calc_tab_irr">IRR</string>
+    <string name="calc_tab_xirr">XIRR</string>
+
+    <string name="calc_freq_monthly">Monthly</string>
+    <string name="calc_freq_quarterly">Quarterly</string>
+    <string name="calc_freq_half_yearly">Half Yearly</string>
+    <string name="calc_freq_yearly">Yearly</string>
+
+    <string name="calc_timing_beginning">Beginning of Period</string>
+    <string name="calc_timing_end">End of Period</string>
+    <string name="calc_timing_annuity_due">Beginning of Period (Annuity Due)</string>
+    <string name="calc_timing_ordinary_annuity">End of Period (Ordinary Annuity)</string>
+    <string name="calc_cashflow_timing">Cashflow Timing</string>
+
+    <string name="calc_loan_principal">Loan Principal Amount</string>
+    <string name="calc_annual_interest_rate">Annual Interest Rate (%)</string>
+    <string name="calc_repayment_frequency">Repayment Frequency</string>
+    <string name="calc_tenure_years">Tenure (Years)</string>
+    <string name="calc_disbursement_date">Disbursement Issue Date</string>
+    <string name="calc_first_repayment_date">First Repayment Date</string>
+    <string name="calc_monthly_emi">Monthly EMI</string>
+    <string name="calc_total_interest">Total Interest</string>
+    <string name="calc_total_repayment">Total Repayment Amount</string>
+    <string name="calc_see_amortization_schedule">See Amortization Schedule</string>
+
+    <string name="calc_sip_inputs">SIP Investment Inputs</string>
+    <string name="calc_susip_inputs">Step-Up SIP (SUSIP) Inputs</string>
+    <string name="calc_sip_amount">SIP Amount per Period</string>
+    <string name="calc_initial_sip_amount">Initial SIP Amount per Period</string>
+    <string name="calc_investment_frequency">Investment Frequency</string>
+    <string name="calc_expected_return_rate">Expected Return Rate (% p.a.)</string>
+    <string name="calc_investment_tenure">Investment Tenure (Number of Periods)</string>
+    <string name="calc_annual_step_up">Annual Step-Up (%)</string>
+    <string name="calc_step_up_interval">Step-Up Interval (Years)</string>
+    <string name="calc_total_cash_invested">Total Cash Invested</string>
+    <string name="calc_estimated_return">Estimated Return Amount</string>
+    <string name="calc_total_corpus">Total Corpus</string>
+
+    <string name="calc_npv_inputs">NPV Inputs</string>
+    <string name="calc_discount_rate">Annual Discount Rate (%)</string>
+    <string name="calc_recurring_amount">Recurring Cash Flow Amount</string>
+    <string name="calc_recurring_periods">Number of Periods for Recurring Cash Flow</string>
+    <string name="calc_lumpsum_unequal_cashflows">Lumpsum / Unequal Cashflows</string>
+    <string name="calc_add_lumpsum_cashflow">Add Lumpsum / Unequal Cashflow</string>
+    <string name="calc_total_cashflow">Total Cashflow</string>
+    <string name="calc_total_discount_value">Total Discount Value / NPV</string>
+    <string name="calc_npv_output">NPV Valuation Output</string>
+
+    <string name="calc_fv_inputs">FV Inputs</string>
+    <string name="calc_expected_annual_rate">Expected Annual Rate (%)</string>
+    <string name="calc_future_value">Future Value</string>
+    <string name="calc_total_gains">Total Interest / Gains</string>
+    <string name="calc_fv_output">FV Valuation Output</string>
+
+    <string name="calc_irr_inputs">IRR Inputs</string>
+    <string name="calc_periodic_cashflow">Periodic Cashflow Amount</string>
+    <string name="calc_number_of_periods">Number of Periods</string>
+    <string name="calc_interval_frequency">Interval / Frequency</string>
+    <string name="calc_future_value_terminal">Future Value Amount</string>
+    <string name="calc_periodic_irr">Periodic IRR</string>
+    <string name="calc_annualized_return">Annualized Return</string>
+    <string name="calc_irr_output">IRR Valuation Output</string>
+
+    <string name="calc_xirr_inputs">XIRR Inputs</string>
+    <string name="calc_cashflow_rows">Cashflow Rows:</string>
+    <string name="calc_add_cashflow_row">Add Cashflow Row</string>
+    <string name="calc_period_xirr">Period XIRR</string>
+    <string name="calc_annualized_xirr">Annualized XIRR</string>
+    <string name="calc_xirr_output">XIRR Valuation Output</string>
+
+    <string name="calc_desc_loan_emi">Calculate Monthly EMI, Total Interest &amp; Total Repayment Amount</string>
+    <string name="calc_desc_sip">Calculate Total Invested, Estimated Return Amount &amp; Total Corpus</string>
+    <string name="calc_desc_susip">Step-Up SIP with Annual Contribution Increment</string>
+    <string name="calc_desc_npv">Net Present Value &amp; Cashflow Discounting</string>
+    <string name="calc_desc_fv">Future Value &amp; Compounded Growth</string>
+    <string name="calc_desc_irr">Internal Rate of Return &amp; Annualized Return</string>
+    <string name="calc_desc_xirr">Extended IRR with Custom Periods</string>
 </resources>

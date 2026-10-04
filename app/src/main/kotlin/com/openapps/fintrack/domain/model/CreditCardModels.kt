@@ -34,3 +34,79 @@ data class SmartCardSuggestion(
     val bestAccountId: Int,
     val reason: String
 )
+
+data class CcCycleDates(
+    val currentCycleStart: LocalDate,
+    val currentCycleEnd: LocalDate,
+    val lastCycleStart: LocalDate,
+    val lastCycleEnd: LocalDate,
+    val nextDueDate: LocalDate
+)
+
+fun calculateCcCycle(
+    today: LocalDate,
+    rawStartDay: Int?,
+    rawEndDay: Int?,
+    rawDaysPost: Int?,
+    isPaid: Boolean = false
+): CcCycleDates {
+    val startDay = (rawStartDay ?: 1).coerceIn(1, 31)
+    val endDay = (rawEndDay ?: if (startDay == 1) 31 else startDay - 1).coerceIn(1, 31)
+    val daysPost = (rawDaysPost ?: 20).coerceAtLeast(0)
+
+    val candidateEnd = try {
+        val lastDay = today.lengthOfMonth()
+        LocalDate.of(today.year, today.monthValue, endDay.coerceAtMost(lastDay))
+    } catch (e: Exception) {
+        today
+    }
+
+    val currentCycleEnd: LocalDate
+    val currentCycleStart: LocalDate
+
+    if (today.isAfter(candidateEnd)) {
+        val nextMonthEnd = candidateEnd.plusMonths(1)
+        val lastDay = nextMonthEnd.lengthOfMonth()
+        currentCycleEnd = LocalDate.of(nextMonthEnd.year, nextMonthEnd.monthValue, endDay.coerceAtMost(lastDay))
+
+        currentCycleStart = if (startDay > endDay || startDay == endDay) {
+            candidateEnd.withDayOfMonth(startDay.coerceAtMost(candidateEnd.lengthOfMonth()))
+        } else {
+            currentCycleEnd.withDayOfMonth(startDay.coerceAtMost(currentCycleEnd.lengthOfMonth()))
+        }
+    } else {
+        currentCycleEnd = candidateEnd
+
+        currentCycleStart = if (startDay > endDay || startDay == endDay) {
+            val prevMonth = candidateEnd.minusMonths(1)
+            prevMonth.withDayOfMonth(startDay.coerceAtMost(prevMonth.lengthOfMonth()))
+        } else {
+            candidateEnd.withDayOfMonth(startDay.coerceAtMost(candidateEnd.lengthOfMonth()))
+        }
+    }
+
+    val lastCycleEnd = currentCycleStart.minusDays(1)
+    val lastCycleStart = if (startDay > endDay || startDay == endDay) {
+        val prevMonth = lastCycleEnd.minusMonths(1)
+        prevMonth.withDayOfMonth(startDay.coerceAtMost(prevMonth.lengthOfMonth()))
+    } else {
+        lastCycleEnd.withDayOfMonth(startDay.coerceAtMost(lastCycleEnd.lengthOfMonth()))
+    }
+
+    val lastDueDate = lastCycleEnd.plusDays(daysPost.toLong())
+    val currentDueDate = currentCycleEnd.plusDays(daysPost.toLong())
+
+    val nextDueDate = if (isPaid || today.isAfter(lastDueDate)) {
+        currentDueDate
+    } else {
+        lastDueDate
+    }
+
+    return CcCycleDates(
+        currentCycleStart = currentCycleStart,
+        currentCycleEnd = currentCycleEnd,
+        lastCycleStart = lastCycleStart,
+        lastCycleEnd = lastCycleEnd,
+        nextDueDate = nextDueDate
+    )
+}

@@ -176,16 +176,17 @@ object LoanCalculator {
     }
 
     fun countPassedPeriods(startDate: LocalDate, asOfDate: LocalDate, frequency: String): Int {
-        if (asOfDate.isBefore(startDate)) return 0
+        if (!asOfDate.isAfter(startDate)) return 0
         
-        val monthsBetween = ChronoUnit.MONTHS.between(startDate, asOfDate)
-        return when (frequency) {
-            "MONTHLY" -> monthsBetween.toInt() + 1
-            "QUARTERLY" -> (monthsBetween / 3).toInt() + 1
-            "HALF_YEARLY" -> (monthsBetween / 6).toInt() + 1
-            "YEARLY" -> (monthsBetween / 12).toInt() + 1
-            else -> monthsBetween.toInt() + 1
+        val monthsBetween = ChronoUnit.MONTHS.between(startDate, asOfDate).toInt()
+        val rawPeriods = when (frequency) {
+            "MONTHLY" -> monthsBetween
+            "QUARTERLY" -> monthsBetween / 3
+            "HALF_YEARLY" -> monthsBetween / 6
+            "YEARLY" -> monthsBetween / 12
+            else -> monthsBetween
         }
+        return rawPeriods.coerceAtLeast(0)
     }
 
     fun getNextDate(currentDate: Long, frequency: String): Long {

@@ -870,7 +870,7 @@
                 const r = await fetch(`${API}/api/notes`, { method: 'POST', headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
                 if (r.ok) {
                     note.content = newContent;
-                    viewNote(noteId); // Re-render
+                    viewNote(noteId); 
                 }
             } catch(e) { alert("Update failed"); }
         }
@@ -1197,7 +1197,7 @@
                 const r = await fetch(`${API}/api/transactions`, { method: 'POST', headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(d) });
                 if(r.ok) {
                     alert('Saved successfully!');
-                    await loadData(); // Refresh data to include new subscription if any
+                    await loadData(); 
                     showScreen('nav');
                 }
                 else { alert('Save failed'); }

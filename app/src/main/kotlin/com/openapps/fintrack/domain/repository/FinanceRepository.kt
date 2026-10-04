@@ -49,6 +49,11 @@ interface FinanceRepository {
     fun getAllGoals(): Flow<List<Goal>>
     suspend fun upsertGoal(goal: Goal): Long
     suspend fun deleteGoal(goal: Goal)
+    suspend fun deleteAllocationsByGoal(goalId: Int)
+    suspend fun deleteGoalRulesByGoal(goalId: Int)
+    suspend fun deleteGoalTransactionsByGoal(goalId: Int)
+    suspend fun deleteGoalAllocationHistoryByGoal(goalId: Int)
+    suspend fun purgeOrphanedGoalAllocations()
     fun getAllocationsForGoal(goalId: Int): Flow<List<GoalAccountAllocation>>
     fun getAllAllocations(): Flow<List<GoalAccountAllocation>>
     suspend fun getAllocation(goalId: Int, accountId: Int): GoalAccountAllocation?
@@ -189,6 +194,23 @@ interface FinanceRepository {
     suspend fun saveFdClearance(redemptionHeaderId: Int, creationHeaderId: Int, amountCleared: Double)
     suspend fun deleteFdClearancesByRedemption(redemptionHeaderId: Int)
     suspend fun getFdClearancesForRedemption(redemptionHeaderId: Int): List<FdClearance>
+
+    // Vehicles
+    fun getVehicles(): Flow<List<Vehicle>>
+    suspend fun getVehicleById(id: Int): Vehicle?
+    suspend fun upsertVehicle(vehicle: Vehicle): Long
+    suspend fun deleteVehicle(id: Int)
+
+    // Vehicle Maintenance Activities
+    fun getMaintenanceActivitiesForVehicle(vehicleId: Int): Flow<List<VehicleMaintenanceActivity>>
+    suspend fun getMaintenanceActivityById(id: Int): VehicleMaintenanceActivity?
+    suspend fun upsertMaintenanceActivity(activity: VehicleMaintenanceActivity): Long
+    suspend fun deleteMaintenanceActivity(id: Int)
+
+    // Vehicle Maintenance Transactions
+    suspend fun getMaintenanceTransactions(maintenanceId: Int): List<VehicleMaintenanceTransaction>
+    suspend fun insertMaintenanceTransactions(txns: List<VehicleMaintenanceTransaction>)
+    suspend fun deleteMaintenanceTransactions(maintenanceId: Int)
 
     // Database maintenance
     fun checkpoint()

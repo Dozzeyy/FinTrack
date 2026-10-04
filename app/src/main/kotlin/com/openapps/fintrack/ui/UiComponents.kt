@@ -27,6 +27,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.TextStyle
@@ -813,38 +814,75 @@ fun TransactionHistoryView(
             }
 
             // Month Navigation
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(start = 16.dp, top = 0.dp, end = 16.dp, bottom = 0.dp)) {
-                IconButton(onClick = { 
-                    month = month.minusMonths(1)
-                    startDate = month.withDayOfMonth(1).format(DateTimeFormatter.ISO_DATE)
-                    endDate = month.with(TemporalAdjusters.lastDayOfMonth()).format(DateTimeFormatter.ISO_DATE)
-                }) { Icon(Icons.Default.ChevronLeft, "") }
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 0.dp)) {
+                IconButton(
+                    onClick = { 
+                        month = month.minusYears(1)
+                        startDate = month.withDayOfMonth(1).format(DateTimeFormatter.ISO_DATE)
+                        endDate = month.with(TemporalAdjusters.lastDayOfMonth()).format(DateTimeFormatter.ISO_DATE)
+                    },
+                    modifier = Modifier.size(32.dp)
+                ) { Icon(Icons.Default.KeyboardDoubleArrowLeft, contentDescription = "Prev Year", modifier = Modifier.size(18.dp)) }
+
+                IconButton(
+                    onClick = { 
+                        month = month.minusMonths(1)
+                        startDate = month.withDayOfMonth(1).format(DateTimeFormatter.ISO_DATE)
+                        endDate = month.with(TemporalAdjusters.lastDayOfMonth()).format(DateTimeFormatter.ISO_DATE)
+                    },
+                    modifier = Modifier.size(32.dp)
+                ) { Icon(Icons.Default.ChevronLeft, contentDescription = "Prev Month", modifier = Modifier.size(18.dp)) }
                 
                 Text(
                     month.format(DateTimeFormatter.ofPattern("MMM yyyy")), 
                     modifier = Modifier.weight(1f).clickable { showFilterDialog = true }, 
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    maxLines = 1,
+                    softWrap = false,
+                    style = MaterialTheme.typography.titleMedium
                 )
                 
-                IconButton(onClick = { 
-                    month = month.plusMonths(1)
-                    startDate = month.withDayOfMonth(1).format(DateTimeFormatter.ISO_DATE)
-                    endDate = month.with(TemporalAdjusters.lastDayOfMonth()).format(DateTimeFormatter.ISO_DATE)
-                }) { Icon(Icons.Default.ChevronRight, "") }
+                IconButton(
+                    onClick = { 
+                        month = month.plusMonths(1)
+                        startDate = month.withDayOfMonth(1).format(DateTimeFormatter.ISO_DATE)
+                        endDate = month.with(TemporalAdjusters.lastDayOfMonth()).format(DateTimeFormatter.ISO_DATE)
+                    },
+                    modifier = Modifier.size(32.dp)
+                ) { Icon(Icons.Default.ChevronRight, contentDescription = "Next Month", modifier = Modifier.size(18.dp)) }
 
-                IconButton(onClick = { viewMode = if (viewMode == listLabel) calendarLabel else listLabel }) {
-                    Icon(if (viewMode == listLabel) Icons.Default.CalendarMonth else Icons.Default.FormatListBulleted, contentDescription = stringResource(R.string.label_toggle_view))
+                IconButton(
+                    onClick = { 
+                        month = month.plusYears(1)
+                        startDate = month.withDayOfMonth(1).format(DateTimeFormatter.ISO_DATE)
+                        endDate = month.with(TemporalAdjusters.lastDayOfMonth()).format(DateTimeFormatter.ISO_DATE)
+                    },
+                    modifier = Modifier.size(32.dp)
+                ) { Icon(Icons.Default.KeyboardDoubleArrowRight, contentDescription = "Next Year", modifier = Modifier.size(18.dp)) }
+
+                IconButton(
+                    onClick = { viewMode = if (viewMode == listLabel) calendarLabel else listLabel },
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(if (viewMode == listLabel) Icons.Default.CalendarMonth else Icons.Default.FormatListBulleted, contentDescription = stringResource(R.string.label_toggle_view), modifier = Modifier.size(20.dp))
                 }
 
-                IconButton(onClick = { showFilterDialog = true }) {
-                    Icon(Icons.Default.DateRange, contentDescription = stringResource(R.string.label_filter))
+                IconButton(
+                    onClick = { showFilterDialog = true },
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(Icons.Default.DateRange, contentDescription = stringResource(R.string.label_filter), modifier = Modifier.size(20.dp))
                 }
 
-                IconButton(onClick = { showAccountFilterDialog = true }) {
+                IconButton(
+                    onClick = { showAccountFilterDialog = true },
+                    modifier = Modifier.size(36.dp)
+                ) {
                     Box {
                         Icon(
                             imageVector = Icons.Default.AccountBalance, 
                             contentDescription = stringResource(R.string.title_filter_by_accounts),
+                            modifier = Modifier.size(20.dp),
                             tint = if (selectedAccountIds.isNotEmpty()) MaterialTheme.colorScheme.primary else LocalContentColor.current
                         )
                         if (selectedAccountIds.isNotEmpty()) {
@@ -910,7 +948,7 @@ fun TransactionHistoryView(
                         val sorted = filteredTransactions.sortedWith(compareBy({ it.transaction.date }, { it.transaction.time }, { it.transaction.id }))
                         var currentBal = openingBalance
                         sorted.map { detail ->
-                            val amount = detail.transaction.amountMinorUnits ?: (detail.transaction.amount * 100).toLong()
+                            val amount = detail.transaction.amountMinorUnits ?: kotlin.math.round(detail.transaction.amount * 100.0).toLong()
                             val isIncoming = detail.transaction.toAccountId == singleAccountId || (detail.transaction.accountId == singleAccountId && detail.categoryType == "income")
                             val isOutgoing = detail.transaction.accountId == singleAccountId && detail.categoryType != "income"
                             
@@ -925,11 +963,11 @@ fun TransactionHistoryView(
                 if (singleAccountId != null) {
                     val additionsCount = transactionsWithRunningBalance.sumOf { item -> 
                         if (item.detail.transaction.toAccountId == singleAccountId || (item.detail.transaction.accountId == singleAccountId && item.detail.categoryType == "income")) 
-                            (item.detail.transaction.amountMinorUnits ?: (item.detail.transaction.amount * 100).toLong()) else 0L 
+                            (item.detail.transaction.amountMinorUnits ?: kotlin.math.round(item.detail.transaction.amount * 100.0).toLong()) else 0L 
                     }
                     val deletionsCount = transactionsWithRunningBalance.sumOf { item -> 
                         if (item.detail.transaction.accountId == singleAccountId && item.detail.categoryType != "income") 
-                            (item.detail.transaction.amountMinorUnits ?: (item.detail.transaction.amount * 100).toLong()) else 0L 
+                            (item.detail.transaction.amountMinorUnits ?: kotlin.math.round(item.detail.transaction.amount * 100.0).toLong()) else 0L 
                     }
                     val closingBalanceCalc = openingBalance + additionsCount - deletionsCount
 
@@ -1865,10 +1903,10 @@ fun OnAccountPartyBalancesView(viewModel: ExpenseViewModel, asOfDate: String, on
                 (selectedCategoryIds.isEmpty() || t.transaction.categoryId in selectedCategoryIds)
             }
             
-            val inc = partyTxnsIn.sumOf { it.transaction.amountMinorUnits ?: (it.transaction.amount * 100).toLong() }
-            val exp = partyTxnsOut.sumOf { it.transaction.amountMinorUnits ?: (it.transaction.amount * 100).toLong() }
+            val inc = partyTxnsIn.sumOf { it.transaction.amountMinorUnits ?: kotlin.math.round(it.transaction.amount * 100.0).toLong() }
+            val exp = partyTxnsOut.sumOf { it.transaction.amountMinorUnits ?: kotlin.math.round(it.transaction.amount * 100.0).toLong() }
             
-            val opening = if (selectedTagIds.isEmpty() && selectedCategoryIds.isEmpty()) (p.openingBalanceMinorUnits ?: (p.openingBalance * 100).toLong()) else 0L
+            val opening = if (selectedTagIds.isEmpty() && selectedCategoryIds.isEmpty()) (p.openingBalanceMinorUnits ?: kotlin.math.round(p.openingBalance * 100.0).toLong()) else 0L
             val currentFilteredBalance = opening + inc - exp
             
             PartyBalance(p.id, p.name, currentFilteredBalance)
@@ -2089,7 +2127,7 @@ fun AccountDetailView(viewModel: ExpenseViewModel, account: AccountBalance, onBa
 
         var currentBal = openingBalance
         filtered.map { detail ->
-            val amount = detail.transaction.amountMinorUnits ?: (detail.transaction.amount * 100).toLong()
+            val amount = detail.transaction.amountMinorUnits ?: kotlin.math.round(detail.transaction.amount * 100.0).toLong()
             val isIncoming = detail.transaction.toAccountId == account.id || (detail.transaction.accountId == account.id && detail.categoryType == "income")
             val isOutgoing = detail.transaction.accountId == account.id && detail.categoryType != "income"
             
@@ -2103,13 +2141,13 @@ fun AccountDetailView(viewModel: ExpenseViewModel, account: AccountBalance, onBa
     val additionsTotal = remember(transactionsWithRunningBalance) { 
         transactionsWithRunningBalance.sumOf { item -> 
             if (item.detail.transaction.toAccountId == account.id || (item.detail.transaction.accountId == account.id && item.detail.categoryType == "income")) 
-                (item.detail.transaction.amountMinorUnits ?: (item.detail.transaction.amount * 100).toLong()) else 0L 
+                (item.detail.transaction.amountMinorUnits ?: kotlin.math.round(item.detail.transaction.amount * 100.0).toLong()) else 0L 
         } 
     }
     val deletionsTotal = remember(transactionsWithRunningBalance) { 
         transactionsWithRunningBalance.sumOf { item -> 
             if (item.detail.transaction.accountId == account.id && item.detail.categoryType != "income") 
-                (item.detail.transaction.amountMinorUnits ?: (item.detail.transaction.amount * 100).toLong()) else 0L 
+                (item.detail.transaction.amountMinorUnits ?: kotlin.math.round(item.detail.transaction.amount * 100.0).toLong()) else 0L 
         } 
     }
     val closingBalanceFinal = openingBalance + additionsTotal - deletionsTotal
@@ -2127,20 +2165,55 @@ fun AccountDetailView(viewModel: ExpenseViewModel, account: AccountBalance, onBa
                 Icon(Icons.Default.AccountBalance, "", tint = if (filterAccountIds.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-            IconButton(onClick = { 
-                month = month.minusMonths(1)
-                startDate = month.withDayOfMonth(1).format(DateTimeFormatter.ISO_DATE)
-                endDate = month.with(TemporalAdjusters.lastDayOfMonth()).format(DateTimeFormatter.ISO_DATE) 
-            }) { Icon(Icons.Default.ChevronLeft, "") }
-            Text(month.format(DateTimeFormatter.ofPattern("MMM yyyy")), modifier = Modifier.weight(1f).clickable { showFilterDialog = true }, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-            IconButton(onClick = { 
-                month = month.plusMonths(1)
-                startDate = month.withDayOfMonth(1).format(DateTimeFormatter.ISO_DATE)
-                endDate = month.with(TemporalAdjusters.lastDayOfMonth()).format(DateTimeFormatter.ISO_DATE) 
-            }) { Icon(Icons.Default.ChevronRight, "") }
-            IconButton(onClick = { showFilterDialog = true }) { Icon(Icons.Default.DateRange, contentDescription = "Filter") }
-            IconButton(onClick = { exportLauncher.launch("${account.name.replace(" ", "_")}_${month.format(DateTimeFormatter.ofPattern("MMM_yyyy"))}.csv") }) { Icon(Icons.Default.FileDownload, contentDescription = "Export") }
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp)) {
+            IconButton(
+                onClick = { 
+                    month = month.minusYears(1)
+                    startDate = month.withDayOfMonth(1).format(DateTimeFormatter.ISO_DATE)
+                    endDate = month.with(TemporalAdjusters.lastDayOfMonth()).format(DateTimeFormatter.ISO_DATE) 
+                },
+                modifier = Modifier.size(32.dp)
+            ) { Icon(Icons.Default.KeyboardDoubleArrowLeft, contentDescription = "Prev Year", modifier = Modifier.size(18.dp)) }
+            IconButton(
+                onClick = { 
+                    month = month.minusMonths(1)
+                    startDate = month.withDayOfMonth(1).format(DateTimeFormatter.ISO_DATE)
+                    endDate = month.with(TemporalAdjusters.lastDayOfMonth()).format(DateTimeFormatter.ISO_DATE) 
+                },
+                modifier = Modifier.size(32.dp)
+            ) { Icon(Icons.Default.ChevronLeft, contentDescription = "Prev Month", modifier = Modifier.size(18.dp)) }
+            Text(
+                month.format(DateTimeFormatter.ofPattern("MMM yyyy")), 
+                modifier = Modifier.weight(1f).clickable { showFilterDialog = true }, 
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                maxLines = 1,
+                softWrap = false,
+                style = MaterialTheme.typography.titleMedium
+            )
+            IconButton(
+                onClick = { 
+                    month = month.plusMonths(1)
+                    startDate = month.withDayOfMonth(1).format(DateTimeFormatter.ISO_DATE)
+                    endDate = month.with(TemporalAdjusters.lastDayOfMonth()).format(DateTimeFormatter.ISO_DATE) 
+                },
+                modifier = Modifier.size(32.dp)
+            ) { Icon(Icons.Default.ChevronRight, contentDescription = "Next Month", modifier = Modifier.size(18.dp)) }
+            IconButton(
+                onClick = { 
+                    month = month.plusYears(1)
+                    startDate = month.withDayOfMonth(1).format(DateTimeFormatter.ISO_DATE)
+                    endDate = month.with(TemporalAdjusters.lastDayOfMonth()).format(DateTimeFormatter.ISO_DATE) 
+                },
+                modifier = Modifier.size(32.dp)
+            ) { Icon(Icons.Default.KeyboardDoubleArrowRight, contentDescription = "Next Year", modifier = Modifier.size(18.dp)) }
+            IconButton(
+                onClick = { showFilterDialog = true },
+                modifier = Modifier.size(36.dp)
+            ) { Icon(Icons.Default.DateRange, contentDescription = "Filter", modifier = Modifier.size(20.dp)) }
+            IconButton(
+                onClick = { exportLauncher.launch("${account.name.replace(" ", "_")}_${month.format(DateTimeFormatter.ofPattern("MMM_yyyy"))}.csv") },
+                modifier = Modifier.size(36.dp)
+            ) { Icon(Icons.Default.FileDownload, contentDescription = "Export", modifier = Modifier.size(20.dp)) }
         }
 
         Card(
@@ -2411,26 +2484,65 @@ fun DateRangeFilterDialog(onDismiss: () -> Unit, onApply: (String, String) -> Un
     val context = LocalContext.current
     var start by remember { mutableStateOf(LocalDate.now().minusDays(7)) }
     var end by remember { mutableStateOf(LocalDate.now()) }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text(stringResource(R.string.title_filter_by_date)) }, text = {
-        Column {
-            Row(modifier = Modifier.fillMaxWidth().clickable { DatePickerDialog(context, { _, y, m, d -> start = LocalDate.of(y, m+1, d) }, start.year, start.monthValue - 1, start.dayOfMonth).show() }.padding(8.dp)) { Text(stringResource(R.string.label_from_colon, start.format(DateTimeFormatter.ISO_DATE))) }
-            Row(modifier = Modifier.fillMaxWidth().clickable { DatePickerDialog(context, { _, y, m, d -> end = LocalDate.of(y, m+1, d) }, end.year, end.monthValue - 1, end.dayOfMonth).show() }.padding(8.dp)) { Text(stringResource(R.string.label_to_colon, end.format(DateTimeFormatter.ISO_DATE))) }
-            Spacer(Modifier.height(8.dp)); Text(stringResource(R.string.label_shortcuts), style = MaterialTheme.typography.labelSmall)
-            val shortcuts = listOf(
-                stringResource(R.string.label_today) to { start = LocalDate.now(); end = LocalDate.now() }, 
-                stringResource(R.string.label_yesterday) to { start = LocalDate.now().minusDays(1); end = LocalDate.now().minusDays(1) }, 
-                stringResource(R.string.label_last_7_days) to { start = LocalDate.now().minusDays(7); end = LocalDate.now() }, 
-                stringResource(R.string.label_last_2_weeks) to { start = LocalDate.now().minusWeeks(2); end = LocalDate.now() }, 
-                stringResource(R.string.label_this_month) to { start = LocalDate.now().withDayOfMonth(1); end = LocalDate.now().with(TemporalAdjusters.lastDayOfMonth()) }, 
-                stringResource(R.string.label_last_month) to { start = LocalDate.now().minusMonths(1).withDayOfMonth(1); end = LocalDate.now().minusMonths(1).with(TemporalAdjusters.lastDayOfMonth()) }, 
-                stringResource(R.string.label_last_2_months) to { start = LocalDate.now().minusMonths(2); end = LocalDate.now() }, 
-                stringResource(R.string.label_last_6_months) to { start = LocalDate.now().minusMonths(6); end = LocalDate.now() }, 
-                stringResource(R.string.label_this_year) to { start = LocalDate.now().with(TemporalAdjusters.firstDayOfYear()); end = LocalDate.now() },
-                stringResource(R.string.label_last_year) to { start = LocalDate.now().minusYears(1).with(TemporalAdjusters.firstDayOfYear()); end = LocalDate.now().minusYears(1).with(TemporalAdjusters.lastDayOfYear()) }
-            )
-            androidx.compose.foundation.layout.FlowRow(modifier = Modifier.fillMaxWidth()) { shortcuts.forEach { (label, action) -> AssistChip(onClick = action, label = { Text(label) }, modifier = Modifier.padding(2.dp)) } }
-        }
-    }, confirmButton = { Button(onClick = { onApply(start.format(DateTimeFormatter.ISO_DATE), end.format(DateTimeFormatter.ISO_DATE)) }) { Text(stringResource(R.string.btn_apply)) } }, dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.btn_cancel)) } })
+    
+    val isLightTheme = MaterialTheme.colorScheme.background.luminance() > 0.5f
+    val chipBorderColor = if (isLightTheme) Color.Black else Color.White
+    val dialogBg = if (isLightTheme) Color(0xFFFFFFFF) else Color(0xFF0F172A)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = dialogBg,
+        title = { Text(stringResource(R.string.title_filter_by_date), fontWeight = FontWeight.Bold) },
+        text = {
+            Column {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { DatePickerDialog(context, { _, y, m, d -> start = LocalDate.of(y, m+1, d) }, start.year, start.monthValue - 1, start.dayOfMonth).show() }
+                        .padding(8.dp)
+                ) {
+                    Text(stringResource(R.string.label_from_colon, start.format(DateTimeFormatter.ISO_DATE)))
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { DatePickerDialog(context, { _, y, m, d -> end = LocalDate.of(y, m+1, d) }, end.year, end.monthValue - 1, end.dayOfMonth).show() }
+                        .padding(8.dp)
+                ) {
+                    Text(stringResource(R.string.label_to_colon, end.format(DateTimeFormatter.ISO_DATE)))
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(stringResource(R.string.label_shortcuts), style = MaterialTheme.typography.labelSmall)
+                val shortcuts = listOf(
+                    stringResource(R.string.label_today) to { start = LocalDate.now(); end = LocalDate.now() }, 
+                    stringResource(R.string.label_yesterday) to { start = LocalDate.now().minusDays(1); end = LocalDate.now().minusDays(1) }, 
+                    stringResource(R.string.label_last_7_days) to { start = LocalDate.now().minusDays(7); end = LocalDate.now() }, 
+                    stringResource(R.string.label_last_2_weeks) to { start = LocalDate.now().minusWeeks(2); end = LocalDate.now() }, 
+                    stringResource(R.string.label_this_month) to { start = LocalDate.now().withDayOfMonth(1); end = LocalDate.now().with(TemporalAdjusters.lastDayOfMonth()) }, 
+                    stringResource(R.string.label_last_month) to { start = LocalDate.now().minusMonths(1).withDayOfMonth(1); end = LocalDate.now().minusMonths(1).with(TemporalAdjusters.lastDayOfMonth()) }, 
+                    stringResource(R.string.label_last_2_months) to { start = LocalDate.now().minusMonths(2); end = LocalDate.now() }, 
+                    stringResource(R.string.label_last_6_months) to { start = LocalDate.now().minusMonths(6); end = LocalDate.now() }, 
+                    stringResource(R.string.label_this_year) to { start = LocalDate.now().with(TemporalAdjusters.firstDayOfYear()); end = LocalDate.now() },
+                    stringResource(R.string.label_last_year) to { start = LocalDate.now().minusYears(1).with(TemporalAdjusters.firstDayOfYear()); end = LocalDate.now().minusYears(1).with(TemporalAdjusters.lastDayOfYear()) }
+                )
+                androidx.compose.foundation.layout.FlowRow(modifier = Modifier.fillMaxWidth()) {
+                    shortcuts.forEach { (label, action) ->
+                        AssistChip(
+                            onClick = action,
+                            label = { Text(label, color = if (isLightTheme) Color.Black else Color.White) },
+                            border = AssistChipDefaults.assistChipBorder(enabled = true, borderColor = chipBorderColor),
+                            colors = AssistChipDefaults.assistChipColors(
+                                containerColor = if (isLightTheme) Color(0xFFE2E8F0) else Color(0xFF1E293B)
+                            ),
+                            modifier = Modifier.padding(2.dp)
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = { Button(onClick = { onApply(start.format(DateTimeFormatter.ISO_DATE), end.format(DateTimeFormatter.ISO_DATE)) }) { Text(stringResource(R.string.btn_apply)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.btn_cancel)) } }
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

@@ -39,6 +39,8 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.stringResource
@@ -1363,11 +1365,806 @@ fun drawElement(drawScope: androidx.compose.ui.graphics.drawscope.DrawScope, ele
     }
 }
 
+data class CalculatorOutputItem(
+    val name: String,
+    val value: Double
+)
+
+@Composable
+fun CalcTypeSelectionDialog(
+    onDismiss: () -> Unit,
+    onSelectCalc: (String) -> Unit
+) {
+    val options = listOf(
+        "Loan EMI" to stringResource(R.string.calc_desc_loan_emi),
+        "SIP" to stringResource(R.string.calc_desc_sip),
+        "SUSIP" to stringResource(R.string.calc_desc_susip),
+        "NPV" to stringResource(R.string.calc_desc_npv),
+        "FV" to stringResource(R.string.calc_desc_fv),
+        "IRR" to stringResource(R.string.calc_desc_irr),
+        "XIRR" to stringResource(R.string.calc_desc_xirr)
+    )
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        title = { Text(stringResource(R.string.title_select_calculator), color = MaterialTheme.colorScheme.primary) },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                options.forEach { (calcType, desc) ->
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onSelectCalc(calcType) },
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f))
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp)) {
+                            Text(calcType, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                            Text(desc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.btn_cancel))
+            }
+        }
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun StatementFinancialCalculatorDialog(
+    calcType: String,
+    viewModel: ExpenseViewModel,
+    onDismiss: () -> Unit,
+    onConfirmOutputs: (List<CalculatorOutputItem>) -> Unit
+) {
+    var principalInput by remember { mutableStateOf("100000") }
+    var rateInput by remember { mutableStateOf("10.0") }
+    var tenureInput by remember { mutableStateOf("60") }
+    var frequency by remember { mutableStateOf("Monthly") }
+
+    var stepUpPercentInput by remember { mutableStateOf("10.0") }
+    var stepUpIntervalYearsInput by remember { mutableStateOf("1") }
+
+    var recurringAmountInput by remember { mutableStateOf("5000") }
+    var recurringPeriodsInput by remember { mutableStateOf("12") }
+
+    val unequalRows = remember { mutableStateListOf<CashflowRowInput>() }
+    val unequalFvRows = remember { mutableStateListOf<CashflowRowInput>() }
+
+    var isBeginningOfPeriod by remember { mutableStateOf(false) }
+    var periodsInput by remember { mutableStateOf("") }
+    var futureValueInput by remember { mutableStateOf("") }
+
+    var nextXirrRowId by remember { mutableStateOf(2) }
+    val xirrRows = remember {
+        mutableStateListOf(
+            XirrRowInputState(1, "", "")
+        )
+    }
+
+    val selectedOutputNames = remember { mutableStateListOf<String>() }
+
+    val outputs = remember(
+        calcType, principalInput, rateInput, tenureInput, frequency, stepUpPercentInput,
+        stepUpIntervalYearsInput, recurringAmountInput, recurringPeriodsInput,
+        unequalRows.map { Pair(it.amountStr, it.periodsStr) }, unequalFvRows.map { Pair(it.amountStr, it.periodsStr) },
+        isBeginningOfPeriod, periodsInput, futureValueInput, xirrRows.map { Triple(it.id, it.amountText, it.periodsText) }
+    ) {
+        val list = mutableListOf<CalculatorOutputItem>()
+        val rate = rateInput.toDoubleOrNull() ?: 0.0
+        val p = principalInput.toDoubleOrNull() ?: 0.0
+        val tenurePeriods = tenureInput.toIntOrNull() ?: 0
+        val freqPeriods = when (frequency) {
+            "Quarterly" -> 4
+            "Half Yearly" -> 2
+            "Yearly" -> 1
+            else -> 12
+        }
+
+        when (calcType) {
+            "Loan EMI" -> {
+                val periodicRate = (rate / 100.0) / freqPeriods
+                val emi = if (p > 0 && tenurePeriods > 0) {
+                    if (periodicRate > 0) (p * periodicRate * Math.pow(1.0 + periodicRate, tenurePeriods.toDouble())) / (Math.pow(1.0 + periodicRate, tenurePeriods.toDouble()) - 1.0)
+                    else p / tenurePeriods
+                } else 0.0
+                val totalRepayment = emi * tenurePeriods
+                val totalInterest = (totalRepayment - p).coerceAtLeast(0.0)
+
+                list.add(CalculatorOutputItem("Monthly EMI", emi))
+                list.add(CalculatorOutputItem("Total Interest", totalInterest))
+                list.add(CalculatorOutputItem("Total Repayment Amount", totalRepayment))
+            }
+            "SIP" -> {
+                val sipAmount = principalInput.toDoubleOrNull() ?: 0.0
+                val periodRate = (rate / 100.0) / freqPeriods
+
+                val totalCorpus = if (sipAmount > 0 && tenurePeriods > 0) {
+                    if (periodRate > 0) {
+                        if (isBeginningOfPeriod) {
+                            sipAmount * ((Math.pow(1.0 + periodRate, tenurePeriods.toDouble()) - 1.0) / periodRate) * (1.0 + periodRate)
+                        } else {
+                            sipAmount * ((Math.pow(1.0 + periodRate, tenurePeriods.toDouble()) - 1.0) / periodRate)
+                        }
+                    } else sipAmount * tenurePeriods
+                } else 0.0
+
+                val totalInvested = sipAmount * tenurePeriods
+                val estimatedReturns = (totalCorpus - totalInvested).coerceAtLeast(0.0)
+
+                list.add(CalculatorOutputItem("Total Cash Invested", totalInvested))
+                list.add(CalculatorOutputItem("Estimated Return Amount", estimatedReturns))
+                list.add(CalculatorOutputItem("Total Corpus", totalCorpus))
+            }
+            "SUSIP" -> {
+                val initialSip = principalInput.toDoubleOrNull() ?: 0.0
+                val stepUpPercent = stepUpPercentInput.toDoubleOrNull() ?: 0.0
+                val stepUpIntervalYears = stepUpIntervalYearsInput.toIntOrNull()?.coerceAtLeast(1) ?: 1
+                val stepUpIntervalPeriods = stepUpIntervalYears * freqPeriods
+                val periodRate = (rate / 100.0) / freqPeriods
+
+                var totalInvested = 0.0
+                var accumCorpus = 0.0
+
+                if (initialSip > 0 && tenurePeriods > 0) {
+                    for (i in 1..tenurePeriods) {
+                        val stepCount = (i - 1) / stepUpIntervalPeriods
+                        val currentSip = initialSip * Math.pow(1.0 + (stepUpPercent / 100.0), stepCount.toDouble())
+                        totalInvested += currentSip
+                        if (isBeginningOfPeriod) {
+                            accumCorpus = (accumCorpus + currentSip) * (1.0 + periodRate)
+                        } else {
+                            accumCorpus = accumCorpus * (1.0 + periodRate) + currentSip
+                        }
+                    }
+                }
+                val estimatedReturns = (accumCorpus - totalInvested).coerceAtLeast(0.0)
+
+                list.add(CalculatorOutputItem("Total Cash Invested", totalInvested))
+                list.add(CalculatorOutputItem("Estimated Return Amount", estimatedReturns))
+                list.add(CalculatorOutputItem("Total Corpus", accumCorpus))
+            }
+            "NPV" -> {
+                val discountRate = rate
+                val periodicDiscountRate = (discountRate / 100.0) / freqPeriods
+                val recurringAmount = recurringAmountInput.toDoubleOrNull() ?: 0.0
+                val recurringPeriods = recurringPeriodsInput.toIntOrNull() ?: 0
+
+                val maxUnequalPeriod = unequalRows.maxOfOrNull { it.periodsStr.toIntOrNull() ?: 0 } ?: 0
+                val maxPeriods = maxOf(recurringPeriods, maxUnequalPeriod).coerceAtLeast(1)
+
+                var totalRawCashFlow = 0.0
+                var totalDiscountedPV = 0.0
+
+                for (t in 1..maxPeriods) {
+                    var periodCf = if (t <= recurringPeriods) recurringAmount else 0.0
+                    unequalRows.forEach { row ->
+                        val pNum = row.periodsStr.toIntOrNull() ?: 0
+                        if (pNum == t) {
+                            periodCf += (row.amountStr.toDoubleOrNull() ?: 0.0)
+                        }
+                    }
+
+                    val exp = if (isBeginningOfPeriod) (t - 1).toDouble() else t.toDouble()
+                    val discountFactor = 1.0 / Math.pow(1.0 + periodicDiscountRate, exp)
+                    val pv = periodCf * discountFactor
+                    totalRawCashFlow += periodCf
+                    totalDiscountedPV += pv
+                }
+
+                list.add(CalculatorOutputItem("Total Cashflow", totalRawCashFlow))
+                list.add(CalculatorOutputItem("Total Discount Value / NPV", totalDiscountedPV))
+            }
+            "FV" -> {
+                val annualRate = rate
+                val periodicRate = (annualRate / 100.0) / freqPeriods
+                val recurringAmount = recurringAmountInput.toDoubleOrNull() ?: 0.0
+                val recurringPeriods = recurringPeriodsInput.toIntOrNull() ?: 0
+
+                val maxUnequalPeriod = unequalFvRows.maxOfOrNull { it.periodsStr.toIntOrNull() ?: 0 } ?: 0
+                val maxPeriods = maxOf(recurringPeriods, maxUnequalPeriod).coerceAtLeast(1)
+
+                var accumulatedFv = 0.0
+                var totalRawCashFlow = 0.0
+
+                for (t in 1..maxPeriods) {
+                    var periodCf = if (t <= recurringPeriods) recurringAmount else 0.0
+                    unequalFvRows.forEach { row ->
+                        val pNum = row.periodsStr.toIntOrNull() ?: 0
+                        if (pNum == t) {
+                            periodCf += (row.amountStr.toDoubleOrNull() ?: 0.0)
+                        }
+                    }
+
+                    val exp = if (isBeginningOfPeriod) (maxPeriods - t + 1).toDouble() else (maxPeriods - t).toDouble()
+                    val compoundingFactor = Math.pow(1.0 + periodicRate, exp)
+                    val fv = periodCf * compoundingFactor
+                    accumulatedFv += fv
+                    totalRawCashFlow += periodCf
+                }
+
+                val totalInterest = (accumulatedFv - totalRawCashFlow).coerceAtLeast(0.0)
+
+                list.add(CalculatorOutputItem("Total Cash Invested", totalRawCashFlow))
+                list.add(CalculatorOutputItem("Total Interest / Gains", totalInterest))
+                list.add(CalculatorOutputItem("Future Value", accumulatedFv))
+            }
+            "IRR" -> {
+                val cf = principalInput.toDoubleOrNull() ?: 0.0
+                val periods = periodsInput.toIntOrNull() ?: 0
+                val fv = futureValueInput.toDoubleOrNull() ?: 0.0
+
+                val (periodicIrr, annualizedIrr) = calculateIrr(cf, isBeginningOfPeriod, periods, freqPeriods, fv)
+                list.add(CalculatorOutputItem("Periodic IRR", periodicIrr))
+                list.add(CalculatorOutputItem("Annualized Return", annualizedIrr))
+            }
+            "XIRR" -> {
+                val calcRows = xirrRows.map { CashflowRowInput(it.amountText, it.periodsText) }
+                val fv = futureValueInput.toDoubleOrNull() ?: 0.0
+
+                val (periodXirr, annualizedXirr) = calculateXirr(calcRows, isBeginningOfPeriod, fv)
+                list.add(CalculatorOutputItem("Period XIRR", periodXirr))
+                list.add(CalculatorOutputItem("Annualized XIRR", annualizedXirr))
+            }
+        }
+        list
+    }
+
+    LaunchedEffect(outputs) {
+        if (selectedOutputNames.isEmpty() && outputs.isNotEmpty()) {
+            selectedOutputNames.add(outputs.first().name)
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        title = { Text("$calcType Calculator", color = MaterialTheme.colorScheme.primary) },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                when (calcType) {
+                    "Loan EMI" -> {
+                        OutlinedTextField(
+                            value = principalInput,
+                            onValueChange = { principalInput = it },
+                            label = { Text("Loan Principal Amount") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                        )
+                        OutlinedTextField(
+                            value = rateInput,
+                            onValueChange = { rateInput = it },
+                            label = { Text("Annual Interest Rate (%)") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                        )
+                        Text("Repayment Frequency", style = MaterialTheme.typography.labelLarge)
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("Monthly", "Quarterly", "Half Yearly", "Yearly").forEach { freq ->
+                                FilterChip(
+                                    selected = frequency == freq,
+                                    onClick = { frequency = freq },
+                                    label = { Text(freq, style = MaterialTheme.typography.labelSmall) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                        OutlinedTextField(
+                            value = tenureInput,
+                            onValueChange = { tenureInput = it },
+                            label = { Text("Tenure (Number of Periods)") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                        )
+                    }
+                    "SIP" -> {
+                        OutlinedTextField(
+                            value = principalInput,
+                            onValueChange = { principalInput = it },
+                            label = { Text("SIP Amount per Period") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                        )
+                        Text("Investment Frequency", style = MaterialTheme.typography.labelLarge)
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("Monthly", "Quarterly", "Half Yearly", "Yearly").forEach { freq ->
+                                FilterChip(
+                                    selected = frequency == freq,
+                                    onClick = { frequency = freq },
+                                    label = { Text(freq, style = MaterialTheme.typography.labelSmall) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                        OutlinedTextField(
+                            value = rateInput,
+                            onValueChange = { rateInput = it },
+                            label = { Text("Expected Return Rate (% p.a.)") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                        )
+                        OutlinedTextField(
+                            value = tenureInput,
+                            onValueChange = { tenureInput = it },
+                            label = { Text("Investment Tenure (Number of Periods)") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Cashflow Timing", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                            Switch(checked = isBeginningOfPeriod, onCheckedChange = { isBeginningOfPeriod = it })
+                        }
+                    }
+                    "SUSIP" -> {
+                        OutlinedTextField(
+                            value = principalInput,
+                            onValueChange = { principalInput = it },
+                            label = { Text("Initial SIP Amount per Period") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                        )
+                        Text("Investment Frequency", style = MaterialTheme.typography.labelLarge)
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("Monthly", "Quarterly", "Half Yearly", "Yearly").forEach { freq ->
+                                FilterChip(
+                                    selected = frequency == freq,
+                                    onClick = { frequency = freq },
+                                    label = { Text(freq, style = MaterialTheme.typography.labelSmall) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                        OutlinedTextField(
+                            value = stepUpPercentInput,
+                            onValueChange = { stepUpPercentInput = it },
+                            label = { Text("Annual Step-Up Rate (%)") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                        )
+                        OutlinedTextField(
+                            value = stepUpIntervalYearsInput,
+                            onValueChange = { stepUpIntervalYearsInput = it },
+                            label = { Text("Step-Up Interval (Years)") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                        )
+                        OutlinedTextField(
+                            value = rateInput,
+                            onValueChange = { rateInput = it },
+                            label = { Text("Expected Return Rate (% p.a.)") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                        )
+                        OutlinedTextField(
+                            value = tenureInput,
+                            onValueChange = { tenureInput = it },
+                            label = { Text("Investment Tenure (Number of Periods)") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Cashflow Timing", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                            Switch(checked = isBeginningOfPeriod, onCheckedChange = { isBeginningOfPeriod = it })
+                        }
+                    }
+                    "NPV" -> {
+                        OutlinedTextField(
+                            value = rateInput,
+                            onValueChange = { rateInput = it },
+                            label = { Text("Annual Discount Rate (%)") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                        )
+                        OutlinedTextField(
+                            value = recurringAmountInput,
+                            onValueChange = { recurringAmountInput = it },
+                            label = { Text("Recurring Cash Flow Amount") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                        )
+                        Text("Cash Flow Frequency", style = MaterialTheme.typography.labelLarge)
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("Monthly", "Quarterly", "Half Yearly", "Yearly").forEach { freq ->
+                                FilterChip(
+                                    selected = frequency == freq,
+                                    onClick = { frequency = freq },
+                                    label = { Text(freq, style = MaterialTheme.typography.labelSmall) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                        OutlinedTextField(
+                            value = recurringPeriodsInput,
+                            onValueChange = { recurringPeriodsInput = it },
+                            label = { Text("Number of Periods for Recurring Cash Flow") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                        )
+
+                        Text("Lumpsum / Unequal Cashflows:", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        unequalRows.forEachIndexed { idx, rowState ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedTextField(
+                                    value = rowState.amountStr,
+                                    onValueChange = { unequalRows[idx] = rowState.copy(amountStr = it) },
+                                    label = { Text("Amount") },
+                                    placeholder = { Text("e.g. 10000") },
+                                    modifier = Modifier.weight(1f),
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                                )
+                                OutlinedTextField(
+                                    value = rowState.periodsStr,
+                                    onValueChange = { unequalRows[idx] = rowState.copy(periodsStr = it) },
+                                    label = { Text("Period #") },
+                                    placeholder = { Text("e.g. 5") },
+                                    modifier = Modifier.weight(1f),
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                                )
+                                IconButton(onClick = { unequalRows.removeAt(idx) }) {
+                                    Icon(Icons.Default.Delete, contentDescription = "Delete Row", tint = Color.Red)
+                                }
+                            }
+                        }
+                        TextButton(onClick = { unequalRows.add(CashflowRowInput("", "")) }) {
+                            Icon(Icons.Default.Add, null)
+                            Spacer(Modifier.width(4.dp))
+                            Text("Add Lumpsum / Unequal Cashflow")
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Cashflow Timing", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                            Switch(checked = isBeginningOfPeriod, onCheckedChange = { isBeginningOfPeriod = it })
+                        }
+                    }
+                    "FV" -> {
+                        OutlinedTextField(
+                            value = rateInput,
+                            onValueChange = { rateInput = it },
+                            label = { Text("Expected Annual Rate (%)") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                        )
+                        OutlinedTextField(
+                            value = recurringAmountInput,
+                            onValueChange = { recurringAmountInput = it },
+                            label = { Text("Recurring Cash Flow Amount") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                        )
+                        Text("Cash Flow Frequency", style = MaterialTheme.typography.labelLarge)
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("Monthly", "Quarterly", "Half Yearly", "Yearly").forEach { freq ->
+                                FilterChip(
+                                    selected = frequency == freq,
+                                    onClick = { frequency = freq },
+                                    label = { Text(freq, style = MaterialTheme.typography.labelSmall) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                        OutlinedTextField(
+                            value = recurringPeriodsInput,
+                            onValueChange = { recurringPeriodsInput = it },
+                            label = { Text("Number of Periods for Recurring Cash Flow") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                        )
+
+                        Text("Lumpsum / Unequal Cashflows:", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        unequalFvRows.forEachIndexed { idx, rowState ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedTextField(
+                                    value = rowState.amountStr,
+                                    onValueChange = { unequalFvRows[idx] = rowState.copy(amountStr = it) },
+                                    label = { Text("Amount") },
+                                    placeholder = { Text("e.g. 10000") },
+                                    modifier = Modifier.weight(1f),
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                                )
+                                OutlinedTextField(
+                                    value = rowState.periodsStr,
+                                    onValueChange = { unequalFvRows[idx] = rowState.copy(periodsStr = it) },
+                                    label = { Text("Period #") },
+                                    placeholder = { Text("e.g. 5") },
+                                    modifier = Modifier.weight(1f),
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                                )
+                                IconButton(onClick = { unequalFvRows.removeAt(idx) }) {
+                                    Icon(Icons.Default.Delete, contentDescription = "Delete Row", tint = Color.Red)
+                                }
+                            }
+                        }
+                        TextButton(onClick = { unequalFvRows.add(CashflowRowInput("", "")) }) {
+                            Icon(Icons.Default.Add, null)
+                            Spacer(Modifier.width(4.dp))
+                            Text("Add Lumpsum / Unequal Cashflow")
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Cashflow Timing", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                            Switch(checked = isBeginningOfPeriod, onCheckedChange = { isBeginningOfPeriod = it })
+                        }
+                    }
+                    "IRR" -> {
+                        OutlinedTextField(
+                            value = principalInput,
+                            onValueChange = { principalInput = it },
+                            label = { Text("Periodic Cashflow Amount") },
+                            placeholder = { Text("e.g. 10000") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                        )
+                        Text("Cashflow Timing:", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(
+                                selected = !isBeginningOfPeriod,
+                                onClick = { isBeginningOfPeriod = false },
+                                label = { Text("End of Period") }
+                            )
+                            FilterChip(
+                                selected = isBeginningOfPeriod,
+                                onClick = { isBeginningOfPeriod = true },
+                                label = { Text("Beginning of Period") }
+                            )
+                        }
+                        OutlinedTextField(
+                            value = periodsInput,
+                            onValueChange = { periodsInput = it },
+                            label = { Text("Number of Periods") },
+                            placeholder = { Text("e.g. 12") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                        )
+                        Text("Interval / Frequency", style = MaterialTheme.typography.labelLarge)
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("Monthly", "Quarterly", "Half Yearly", "Yearly").forEach { freq ->
+                                FilterChip(
+                                    selected = frequency == freq,
+                                    onClick = { frequency = freq },
+                                    label = { Text(freq, style = MaterialTheme.typography.labelSmall) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                        OutlinedTextField(
+                            value = futureValueInput,
+                            onValueChange = { futureValueInput = it },
+                            label = { Text("Future Value Amount") },
+                            placeholder = { Text("e.g. 135000") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                        )
+                    }
+                    "XIRR" -> {
+                        Text("Cashflow Rows:", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        xirrRows.forEachIndexed { idx, rowState ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedTextField(
+                                    value = rowState.amountText,
+                                    onValueChange = { xirrRows[idx] = rowState.copy(amountText = it) },
+                                    label = { Text("Amount") },
+                                    placeholder = { Text("e.g. 10000") },
+                                    modifier = Modifier.weight(1f),
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                                )
+                                OutlinedTextField(
+                                    value = rowState.periodsText,
+                                    onValueChange = { xirrRows[idx] = rowState.copy(periodsText = it) },
+                                    label = { Text("Period(s)") },
+                                    placeholder = { Text("e.g. 1, 2, 3") },
+                                    modifier = Modifier.weight(1f),
+                                    singleLine = true
+                                )
+                                if (xirrRows.size > 1) {
+                                    IconButton(onClick = { xirrRows.removeAt(idx) }) {
+                                        Icon(Icons.Default.Delete, contentDescription = "Delete Row", tint = Color.Red)
+                                    }
+                                }
+                            }
+                        }
+                        TextButton(onClick = {
+                            xirrRows.add(XirrRowInputState(nextXirrRowId, "", ""))
+                            nextXirrRowId++
+                        }) {
+                            Icon(Icons.Default.Add, null)
+                            Spacer(Modifier.width(4.dp))
+                            Text("Add Cashflow Row")
+                        }
+                        Text("Cashflow Timing:", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(
+                                selected = !isBeginningOfPeriod,
+                                onClick = { isBeginningOfPeriod = false },
+                                label = { Text("End of Period") }
+                            )
+                            FilterChip(
+                                selected = isBeginningOfPeriod,
+                                onClick = { isBeginningOfPeriod = true },
+                                label = { Text("Beginning of Period") }
+                            )
+                        }
+                        OutlinedTextField(
+                            value = futureValueInput,
+                            onValueChange = { futureValueInput = it },
+                            label = { Text("Future Value Amount") },
+                            placeholder = { Text("e.g. 100000") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
+                Divider()
+                Spacer(Modifier.height(8.dp))
+
+                Text(
+                    stringResource(R.string.msg_select_outputs),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
+                )
+
+                outputs.forEach { item ->
+                    val isChecked = selectedOutputNames.contains(item.name)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                if (isChecked) selectedOutputNames.remove(item.name)
+                                else selectedOutputNames.add(item.name)
+                            }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(
+                            checked = isChecked,
+                            onCheckedChange = {
+                                if (it) selectedOutputNames.add(item.name)
+                                else selectedOutputNames.remove(item.name)
+                            }
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(item.name, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+                            Text(
+                                viewModel.formatAmount(item.value),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val selected = outputs.filter { selectedOutputNames.contains(it.name) }
+                    if (selected.isNotEmpty()) {
+                        onConfirmOutputs(selected)
+                    }
+                },
+                enabled = selectedOutputNames.isNotEmpty()
+            ) {
+                Text(stringResource(R.string.btn_use_selected_outputs))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.btn_cancel))
+            }
+        }
+    )
+}
+
 @Composable
 fun StatementEditor(rows: SnapshotStateList<StatementRow>, viewModel: ExpenseViewModel) {
     val results = remember(rows.toList()) { calculateStatementRows(rows) }
 
+    var useCalculators by remember { mutableStateOf(false) }
+    var activeCalcRowIndex by remember { mutableStateOf<Int?>(null) }
+    var showCalcTypeDialog by remember { mutableStateOf(false) }
+    var selectedCalcType by remember { mutableStateOf<String?>(null) }
+
     Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Default.Calculate,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    stringResource(R.string.label_use_calculators),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+            Switch(
+                checked = useCalculators,
+                onCheckedChange = { useCalculators = it }
+            )
+        }
+
         Row(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.label_operation), modifier = Modifier.weight(0.25f), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
             Text(stringResource(R.string.label_note), modifier = Modifier.weight(0.45f), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
@@ -1419,6 +2216,30 @@ fun StatementEditor(rows: SnapshotStateList<StatementRow>, viewModel: ExpenseVie
                         fontWeight = FontWeight.Bold,
                         textAlign = androidx.compose.ui.text.style.TextAlign.End
                     )
+                } else if (useCalculators) {
+                    var amtText by remember(row.amount) { mutableStateOf(if (row.amount == 0.0) "" else row.amount.toString()) }
+                    OutlinedTextField(
+                        value = amtText,
+                        onValueChange = { 
+                            amtText = it
+                            it.toDoubleOrNull()?.let { d -> rows[index] = row.copy(amount = d) }
+                        },
+                        modifier = Modifier.weight(0.3f),
+                        textStyle = MaterialTheme.typography.bodySmall.copy(textAlign = androidx.compose.ui.text.style.TextAlign.End),
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal),
+                        singleLine = true,
+                        trailingIcon = {
+                            Icon(
+                                Icons.Default.Calculate,
+                                contentDescription = "Calculate",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp).clickable {
+                                    activeCalcRowIndex = index
+                                    showCalcTypeDialog = true
+                                }
+                            )
+                        }
+                    )
                 } else {
                     var amtText by remember(row.amount) { mutableStateOf(if (row.amount == 0.0) "" else row.amount.toString()) }
                     OutlinedTextField(
@@ -1449,6 +2270,50 @@ fun StatementEditor(rows: SnapshotStateList<StatementRow>, viewModel: ExpenseVie
             Spacer(Modifier.width(4.dp))
             Text(stringResource(R.string.btn_add), style = MaterialTheme.typography.labelSmall)
         }
+    }
+
+    if (showCalcTypeDialog) {
+        CalcTypeSelectionDialog(
+            onDismiss = { showCalcTypeDialog = false },
+            onSelectCalc = { type ->
+                selectedCalcType = type
+                showCalcTypeDialog = false
+            }
+        )
+    }
+
+    if (selectedCalcType != null && activeCalcRowIndex != null) {
+        StatementFinancialCalculatorDialog(
+            calcType = selectedCalcType!!,
+            viewModel = viewModel,
+            onDismiss = {
+                selectedCalcType = null
+                activeCalcRowIndex = null
+            },
+            onConfirmOutputs = { selectedOutputs ->
+                if (selectedOutputs.isNotEmpty() && activeCalcRowIndex != null) {
+                    val idx = activeCalcRowIndex!!
+                    val firstOutput = selectedOutputs.first()
+                    val currDesc = rows[idx].description
+                    rows[idx] = rows[idx].copy(
+                        description = if (currDesc.isBlank()) firstOutput.name else currDesc,
+                        amount = firstOutput.value
+                    )
+
+                    for (i in 1 until selectedOutputs.size) {
+                        val output = selectedOutputs[i]
+                        val insertIdx = idx + i
+                        if (insertIdx <= rows.size) {
+                            rows.add(insertIdx, StatementRow(operation = "add", description = output.name, amount = output.value))
+                        } else {
+                            rows.add(StatementRow(operation = "add", description = output.name, amount = output.value))
+                        }
+                    }
+                }
+                selectedCalcType = null
+                activeCalcRowIndex = null
+            }
+        )
     }
 }
 

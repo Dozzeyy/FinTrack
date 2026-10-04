@@ -24,6 +24,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -190,25 +193,30 @@ fun AddCategoryScreen(viewModel: ExpenseViewModel, onNavigate: (String) -> Unit,
 
             Text(stringResource(R.string.label_select_icon), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(vertical = 8.dp))
             val emojiList = listOf(
-                "💰", "🏦", "💵", "💳", "📈", "📉", "🍔", "🛒", "🚗", "🏠", "📱", "💻", 
-                "🎬", "🎓", "👔", "🥂", "📞", "⛽", "📦", "👨‍💼", "💹", "🍀", "🔌", "💧", 
-                "💊", "🏥", "🎁", "✈️", "🏋️", "🧹", "🐾", "👤", "📁"
+                "💰", "🏦", "💵", "💳", "📈", "📉", "💹", "📊", "🪙", "💎", "👛", "🤑", "🏧", "🧾", "📜",
+                "🛒", "🍔", "🍕", "☕", "🍺", "🥂", "🍎", "🍰", "🍣", "🍦", "🛍️", "🏷️", "🥩", "🥦", "🍞",
+                "🚗", "🚕", "🚌", "🚖", "✈️", "🚀", "🚆", "🚲", "🛵", "⚓", "⛽", "🏨", "🗺️", "🧳", "🛰️",
+                "🏠", "📱", "💻", "📺", "🔌", "💧", "⚡", "💡", "🧹", "🛋️", "🔑", "🔧", "🛠️", "📶", "🎮",
+                "🎓", "👔", "👨‍💼", "💼", "📚", "🖊️", "📝", "🏥", "💊", "🩹", "🩺", "💉", "🧪", "📦", "📬",
+                "🎬", "🎧", "🏋️", "🐾", "🐶", "🐱", "👤", "📁", "🎁", "🎉", "🍀", "🎨", "⚽", "🏀", "⛳"
             )
-            LazyRow(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(7),
+                modifier = Modifier.fillMaxWidth().height(180.dp).padding(vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 items(emojiList) { e ->
                     Box(
                         modifier = Modifier
                             .size(45.dp)
                             .clip(CircleShape)
-                            .background(if (icon == e) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+                            .background(if (icon == e) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f))
                             .clickable { icon = e }
                             .padding(4.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(e, fontSize = 24.sp)
+                        Text(e, fontSize = 22.sp)
                     }
                 }
             }

@@ -70,6 +70,11 @@ class FinanceRepositoryImpl @Inject constructor(
     override fun getAllGoals() = dao.getAllGoals()
     override suspend fun upsertGoal(goal: Goal) = dao.upsertGoal(goal)
     override suspend fun deleteGoal(goal: Goal) = dao.deleteGoal(goal)
+    override suspend fun deleteAllocationsByGoal(goalId: Int) = dao.deleteAllocationsByGoal(goalId)
+    override suspend fun deleteGoalRulesByGoal(goalId: Int) = dao.deleteGoalRulesByGoal(goalId)
+    override suspend fun deleteGoalTransactionsByGoal(goalId: Int) = dao.deleteGoalTransactionsByGoal(goalId)
+    override suspend fun deleteGoalAllocationHistoryByGoal(goalId: Int) = dao.deleteGoalAllocationHistoryByGoal(goalId)
+    override suspend fun purgeOrphanedGoalAllocations() = dao.purgeOrphanedGoalAllocations()
     override fun getAllocationsForGoal(goalId: Int) = dao.getAllocationsForGoal(goalId)
     override fun getAllAllocations() = dao.getAllAllocations()
     override suspend fun getAllocation(goalId: Int, accountId: Int) = dao.getAllocation(goalId, accountId)
@@ -291,4 +296,21 @@ class FinanceRepositoryImpl @Inject constructor(
     override suspend fun getFdClearancesForRedemption(redemptionHeaderId: Int): List<FdClearance> {
         return dao.getFdClearancesForRedemption(redemptionHeaderId)
     }
+
+    // Vehicles
+    override fun getVehicles(): Flow<List<Vehicle>> = dao.getVehicles()
+    override suspend fun getVehicleById(id: Int): Vehicle? = dao.getVehicleById(id)
+    override suspend fun upsertVehicle(vehicle: Vehicle): Long = dao.upsertVehicle(vehicle)
+    override suspend fun deleteVehicle(id: Int) = dao.deleteVehicle(id)
+
+    // Vehicle Maintenance Activities
+    override fun getMaintenanceActivitiesForVehicle(vehicleId: Int): Flow<List<VehicleMaintenanceActivity>> = dao.getMaintenanceActivitiesForVehicle(vehicleId)
+    override suspend fun getMaintenanceActivityById(id: Int): VehicleMaintenanceActivity? = dao.getMaintenanceActivityById(id)
+    override suspend fun upsertMaintenanceActivity(activity: VehicleMaintenanceActivity): Long = dao.upsertMaintenanceActivity(activity)
+    override suspend fun deleteMaintenanceActivity(id: Int) = dao.deleteMaintenanceActivity(id)
+
+    // Vehicle Maintenance Transactions
+    override suspend fun getMaintenanceTransactions(maintenanceId: Int): List<VehicleMaintenanceTransaction> = dao.getMaintenanceTransactions(maintenanceId)
+    override suspend fun insertMaintenanceTransactions(txns: List<VehicleMaintenanceTransaction>) = dao.insertMaintenanceTransactions(txns)
+    override suspend fun deleteMaintenanceTransactions(maintenanceId: Int) = dao.deleteMaintenanceTransactions(maintenanceId)
 }

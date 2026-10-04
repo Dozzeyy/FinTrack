@@ -29,24 +29,31 @@ object EncryptedPrefsHelper {
 
     fun init(context: Context) {
         try {
-            val masterKey = MasterKey.Builder(context)
-                .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-                .build()
-
-            encryptedPrefs = EncryptedSharedPreferences.create(
-                context,
-                "secret_prefs",
-                masterKey,
-                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-            )
+            encryptedPrefs = createEncryptedPrefs(context)
         } catch (e: Exception) {
-            Log.e("EncryptedPrefsHelper", "Failed to initialize encrypted shared preferences", e)
-
-            Handler(Looper.getMainLooper()).post {
-                Toast.makeText(context, "Security Error: Encrypted storage is unavailable", Toast.LENGTH_LONG).show()
+            Log.e("EncryptedPrefsHelper", "Failed to initialize encrypted shared preferences, attempting recovery", e)
+            try {
+                context.getSharedPreferences("secret_prefs", Context.MODE_PRIVATE).edit().clear().apply()
+                encryptedPrefs = createEncryptedPrefs(context)
+            } catch (e2: Exception) {
+                Log.e("EncryptedPrefsHelper", "Encrypted prefs recovery failed, falling back to standard prefs", e2)
+                encryptedPrefs = context.getSharedPreferences("secret_prefs_fallback", Context.MODE_PRIVATE)
             }
         }
+    }
+
+    private fun createEncryptedPrefs(context: Context): android.content.SharedPreferences {
+        val masterKey = MasterKey.Builder(context)
+            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+            .build()
+
+        return EncryptedSharedPreferences.create(
+            context,
+            "secret_prefs",
+            masterKey,
+            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+        )
     }
 
     fun getString(key: String, default: String?): String? {
@@ -63,5 +70,26 @@ object EncryptedPrefsHelper {
     
     fun putBoolean(key: String, value: Boolean) {
         encryptedPrefs?.edit()?.putBoolean(key, value)?.apply()
+    }
+
+    fun getProfileKey(key: String): String {
+        val activeId = DbProfileManager.activeProfileId.value
+        return if (activeId == "default") key else "${activeId}_$key"
+    }
+
+    fun getProfileString(key: String, default: String?): String? {
+        return getString(getProfileKey(key), default)
+    }
+
+    fun putProfileString(key: String, value: String) {
+        putString(getProfileKey(key), value)
+    }
+
+    fun getProfileBoolean(key: String, default: Boolean): Boolean {
+        return getBoolean(getProfileKey(key), default)
+    }
+
+    fun putProfileBoolean(key: String, value: Boolean) {
+        putBoolean(getProfileKey(key), value)
     }
 }

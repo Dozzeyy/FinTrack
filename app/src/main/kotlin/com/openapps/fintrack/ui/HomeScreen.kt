@@ -58,6 +58,13 @@ import com.openapps.fintrack.R
 import com.openapps.fintrack.data.EncryptionService
 import com.openapps.fintrack.data.TransactionLegacy
 import com.openapps.fintrack.data.TransactionWithDetails
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.text.style.TextOverflow
+import com.openapps.fintrack.data.DbProfile
+import com.openapps.fintrack.data.DbProfileManager
+import com.openapps.fintrack.data.EncryptedPrefsHelper
+import java.io.FileOutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -95,6 +102,79 @@ fun HomeScreen(
     var searchQuery by remember { mutableStateOf("") }
     val allTransactions by viewModel.allTransactions.collectAsState(initial = emptyList())
 
+    val profiles by DbProfileManager.profiles.collectAsState()
+    val openProfiles by DbProfileManager.openProfiles.collectAsState()
+    val activeProfileId by DbProfileManager.activeProfileId.collectAsState()
+
+    var showAddDbOptionDialog by remember { mutableStateOf(false) }
+    var showCreateDbDialog by remember { mutableStateOf(false) }
+    var showImportPasswordDialog by remember { mutableStateOf(false) }
+    var showImportNameDialog by remember { mutableStateOf(false) }
+    var newDbNameInput by remember { mutableStateOf("") }
+    var importPasswordInput by remember { mutableStateOf("") }
+    var importDisplayNameInput by remember { mutableStateOf("") }
+    var pendingImportUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    var pendingImportFile by remember { mutableStateOf<File?>(null) }
+    var profileToSaveAndClose by remember { mutableStateOf<DbProfile?>(null) }
+
+    var showDecryptSwitchDialog by remember { mutableStateOf(false) }
+    var profileToDecrypt by remember { mutableStateOf<DbProfile?>(null) }
+    var switchPasswordInput by remember { mutableStateOf("") }
+    var switchPasswordError by remember { mutableStateOf<String?>(null) }
+
+    val openDbDocLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val tempFile = File(context.cacheDir, "temp_import_${System.currentTimeMillis()}.db")
+                try {
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        FileOutputStream(tempFile).use { output -> input.copyTo(output) }
+                    }
+                    val isEncrypted = !EncryptionService.isValidSQLite(tempFile)
+                    pendingImportUri = uri
+                    pendingImportFile = tempFile
+                    
+                    var filename = "Imported DB"
+                    val cursor = context.contentResolver.query(uri, null, null, null, null)
+                    cursor?.use {
+                        if (it.moveToFirst()) {
+                            val nameIdx = it.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                            if (nameIdx != -1) {
+                                filename = it.getString(nameIdx).substringBeforeLast(".")
+                            }
+                        }
+                    }
+                    importDisplayNameInput = filename
+
+                    if (isEncrypted) {
+                        showImportPasswordDialog = true
+                    } else {
+                        showImportNameDialog = true
+                    }
+                } catch (e: Exception) {
+                    Toast.makeText(context, "Failed to read database file: ${e.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    val createDbDocLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { uri ->
+        if (uri != null && profileToSaveAndClose != null) {
+            val prof = profileToSaveAndClose!!
+            scope.launch {
+                DbProfileManager.closeAndSaveProfile(context, prof, uri)
+                viewModel.triggerRefresh()
+                viewModel.reloadDatabaseLevelSettings()
+                Toast.makeText(context, "Saved and closed database: ${prof.name}", Toast.LENGTH_SHORT).show()
+                profileToSaveAndClose = null
+            }
+        }
+    }
+
     val filteredSearchTransactions = remember(searchQuery, allTransactions) {
         if (searchQuery.isBlank()) emptyList()
         else {
@@ -110,15 +190,141 @@ fun HomeScreen(
         }
     }
 
+    val isLightTheme = viewModel.currentTheme == "Light"
+    val drawerItemColors = NavigationDrawerItemDefaults.colors(
+        selectedContainerColor = if (isLightTheme) Color(0xFFDBEAFE) else Color(0xFF1E3A8A).copy(alpha = 0.5f),
+        selectedIconColor = if (isLightTheme) Color(0xFF1D4ED8) else Color(0xFF38BDF8),
+        selectedTextColor = if (isLightTheme) Color(0xFF1E40AF) else Color(0xFFF8FAFC),
+        unselectedContainerColor = Color.Transparent,
+        unselectedIconColor = if (isLightTheme) Color(0xFF475569) else Color(0xFFCBD5E1),
+        unselectedTextColor = if (isLightTheme) Color(0xFF0F172A) else Color(0xFFF8FAFC)
+    )
+
     ModalNavigationDrawer(
         drawerState = drawerState,
         drawerContent = {
-            ModalDrawerSheet {
+            ModalDrawerSheet(
+                drawerContainerColor = MaterialTheme.colorScheme.surface,
+                drawerContentColor = MaterialTheme.colorScheme.onSurface
+            ) {
                 Column(modifier = Modifier.fillMaxHeight()) {
                     Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                         Spacer(Modifier.height(12.dp))
                         Text(stringResource(R.string.app_name) + stringResource(R.string.label_menu_suffix), modifier = Modifier.padding(16.dp), style = MaterialTheme.typography.titleLarge)
+                        
                         Divider()
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "DATABASES",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+
+                        profiles.forEach { profile ->
+                            val isActive = profile.id == activeProfileId
+                            val isInMemory = openProfiles.contains(profile.id)
+                            NavigationDrawerItem(
+                                label = {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                profile.name,
+                                                fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            if (isActive) {
+                                                Spacer(Modifier.width(6.dp))
+                                                Icon(
+                                                    Icons.Default.CheckCircle,
+                                                    contentDescription = "Active",
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            } else if (isInMemory) {
+                                                Spacer(Modifier.width(6.dp))
+                                                Text(
+                                                    "(In Memory)",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.secondary
+                                                )
+                                            }
+                                        }
+                                        if (profiles.size > 1 && profile.id != "default") {
+                                            IconButton(
+                                                onClick = {
+                                                    profileToSaveAndClose = profile
+                                                    if (!profile.originalPath.isNullOrBlank()) {
+                                                        scope.launch {
+                                                            DbProfileManager.closeAndSaveProfile(context, profile, null)
+                                                            viewModel.triggerRefresh()
+                                                            viewModel.reloadDatabaseLevelSettings()
+                                                            Toast.makeText(context, "Saved to ${profile.originalPath} and closed.", Toast.LENGTH_SHORT).show()
+                                                        }
+                                                    } else {
+                                                        createDbDocLauncher.launch("${profile.name}.db")
+                                                    }
+                                                },
+                                                modifier = Modifier.size(24.dp)
+                                            ) {
+                                                Icon(
+                                                    Icons.Default.Close,
+                                                    contentDescription = "Close DB",
+                                                    tint = MaterialTheme.colorScheme.error,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                },
+                                selected = isActive,
+                                onClick = {
+                                    if (!isActive) {
+                                        if (DbProfileManager.isProfileEncrypted(context, profile)) {
+                                            profileToDecrypt = profile
+                                            switchPasswordInput = ""
+                                            switchPasswordError = null
+                                            showDecryptSwitchDialog = true
+                                        } else {
+                                            scope.launch {
+                                                drawerState.close()
+                                                DbProfileManager.switchProfile(context, profile.id)
+                                                viewModel.triggerRefresh()
+                                                viewModel.reloadDatabaseLevelSettings()
+                                                Toast.makeText(context, "Switched to database: ${profile.name}", Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                    } else {
+                                        scope.launch { drawerState.close() }
+                                    }
+                                },
+                                icon = { Icon(Icons.Default.Storage, null, tint = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) },
+                                colors = drawerItemColors,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
+                            )
+                        }
+
+                        NavigationDrawerItem(
+                            label = { Text("Add DB", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary) },
+                            selected = false,
+                            onClick = { showAddDbOptionDialog = true },
+                            icon = { Icon(Icons.Default.Add, null, tint = MaterialTheme.colorScheme.primary) },
+                            colors = drawerItemColors,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
+                        )
+
+                        Divider(modifier = Modifier.padding(vertical = 8.dp))
                         NavigationDrawerItem(
                             label = { Text(stringResource(R.string.menu_home)) },
                             selected = false,
@@ -136,6 +342,12 @@ fun HomeScreen(
                             selected = false,
                             onClick = { scope.launch { drawerState.close() }; onNavigate("import_statement") },
                             icon = { Icon(Icons.Default.FileUpload, null) }
+                        )
+                        NavigationDrawerItem(
+                            label = { Text("Vehicles") },
+                            selected = false,
+                            onClick = { scope.launch { drawerState.close() }; onNavigate("vehicles") },
+                            icon = { Icon(Icons.Default.DirectionsCar, null) }
                         )
                         NavigationDrawerItem(
                             label = { Text(stringResource(R.string.menu_credit_cards)) },
@@ -183,7 +395,7 @@ fun HomeScreen(
                         NavigationDrawerItem(
                             label = { Text(stringResource(R.string.menu_tags)) },
                             selected = false,
-                            onClick = { scope.launch { drawerState.close() }; onNavigate("manage_tags") },
+                            onClick = { scope.launch { drawerState.close() }; onNavigate("tags_main") },
                             icon = { Icon(Icons.Default.Label, null) }
                         )
                         NavigationDrawerItem(
@@ -203,6 +415,12 @@ fun HomeScreen(
                             selected = false,
                             onClick = { scope.launch { drawerState.close() }; onNavigate("notes") },
                             icon = { Icon(Icons.Default.Notes, null) }
+                        )
+                        NavigationDrawerItem(
+                            label = { Text("Calculators") },
+                            selected = false,
+                            onClick = { scope.launch { drawerState.close() }; onNavigate("calculators") },
+                            icon = { Icon(Icons.Default.Calculate, null) }
                         )
 
                         NavigationDrawerItem(
@@ -238,7 +456,7 @@ fun HomeScreen(
                     }
                     
                     Text(
-                        "v1.0.22",
+                        "v1.0.23",
                         modifier = Modifier.padding(16.dp),
                         style = MaterialTheme.typography.labelSmall,
                         color = Color.Gray
@@ -249,8 +467,8 @@ fun HomeScreen(
     ) {
         Scaffold(
             contentWindowInsets = WindowInsets(0, 0, 0, 0)
-        ) { _ ->
-            Box(modifier = Modifier.fillMaxSize()) {
+        ) { innerPadding ->
+            Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
                 AnimatedContent(
                     targetState = isSearchActive,
                     transitionSpec = {
@@ -344,10 +562,12 @@ fun HomeScreen(
                                         )
                                     }
                                     "transactions" -> TransactionsView(viewModel, onNavigate, onOpenDrawer = { scope.launch { drawerState.open() } })
+                                    "vehicles" -> VehiclesScreen(viewModel = viewModel, onNavigate = onNavigate, onOpenDrawer = { scope.launch { drawerState.open() } })
                                     "budgets" -> BudgetsTab(viewModel, onNavigate, onOpenDrawer = { scope.launch { drawerState.open() } })
                                     "credit_cards" -> CreditCardDashboard(viewModel = viewModel, onBack = {}, isEmbedded = true)
                                     "goals" -> GoalsScreen(viewModel = viewModel, onBack = {}, onNavigate = onNavigate, isEmbedded = true)
                                     "notes" -> NotesScreen(viewModel = viewModel, onBack = {}, isEmbedded = true)
+                                    "calculators" -> CalculatorsScreen(viewModel = viewModel, onNavigate = onNavigate)
                                     "performance" -> PerformanceScreen(viewModel = viewModel, onBack = {}, isEmbedded = true)
                                     "subscriptions" -> SubscriptionDashboard(viewModel = viewModel, onBack = {}, onNavigate = onNavigate, isEmbedded = true)
                                     "fd" -> FixedDepositsScreen(viewModel = viewModel, onBack = {}, isEmbedded = true)
@@ -427,7 +647,8 @@ fun HomeScreen(
         if (showLoadRemoteConfirmDialog) {
             AlertDialog(
                 onDismissRequest = { showLoadRemoteConfirmDialog = false },
-                title = { Text("Confirm Remote Database Import") },
+                containerColor = MaterialTheme.colorScheme.surface,
+                title = { Text("Confirm Remote Database Import", color = MaterialTheme.colorScheme.primary) },
                 text = { Text("This action will replace your existing local database with the database from WebDAV. Are you sure you want to proceed?") },
                 confirmButton = {
                     Button(
@@ -437,7 +658,7 @@ fun HomeScreen(
                             scope.launch {
                                 val downloadRes = viewModel.downloadRemoteFileToTempCache()
                                 if (downloadRes.isSuccess) {
-                                    val tempFile = downloadRes.getOrNull()!!
+                                    val tempFile = downloadRes.getOrNull() ?: return@launch
                                     if (EncryptionService.isEncrypted(tempFile) || tempFile.name.endsWith(".xpt")) {
                                         pendingDownloadedEncryptedFile = tempFile
                                         downloadMasterPasswordInput = ""
@@ -474,14 +695,14 @@ fun HomeScreen(
             )
         }
 
-        if (pendingDownloadedEncryptedFile != null) {
-            val encFile = pendingDownloadedEncryptedFile!!
+        pendingDownloadedEncryptedFile?.let { encFile ->
             AlertDialog(
                 onDismissRequest = {
                     encFile.delete()
                     pendingDownloadedEncryptedFile = null
                 },
-                title = { Text("Encrypted Database Downloaded") },
+                containerColor = MaterialTheme.colorScheme.surface,
+                title = { Text("Encrypted Database Downloaded", color = MaterialTheme.colorScheme.primary) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("The downloaded database is encrypted at rest (.xpt). Enter Master Password to decrypt and load it.", style = MaterialTheme.typography.bodyMedium)
@@ -538,6 +759,254 @@ fun HomeScreen(
                         onClick = {
                             encFile.delete()
                             pendingDownloadedEncryptedFile = null
+                        }
+                    ) {
+                        Text("Cancel")
+                    }
+                }
+            )
+        }
+
+        if (showAddDbOptionDialog) {
+            AlertDialog(
+                onDismissRequest = { showAddDbOptionDialog = false },
+                containerColor = MaterialTheme.colorScheme.surface,
+                title = { Text("Add Database Profile", color = MaterialTheme.colorScheme.primary) },
+                text = { Text("Choose whether you want to create a fresh new database or import an existing database file.") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        showAddDbOptionDialog = false
+                        showCreateDbDialog = true
+                    }) {
+                        Text("Create New DB")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = {
+                        showAddDbOptionDialog = false
+                        openDbDocLauncher.launch(arrayOf("*/*"))
+                    }) {
+                        Text("Import Existing DB")
+                    }
+                }
+            )
+        }
+
+        if (showCreateDbDialog) {
+            AlertDialog(
+                onDismissRequest = { showCreateDbDialog = false },
+                containerColor = MaterialTheme.colorScheme.surface,
+                title = { Text("Create New Database", color = MaterialTheme.colorScheme.primary) },
+                text = {
+                    Column {
+                        Text("Enter a name for your new database profile:")
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = newDbNameInput,
+                            onValueChange = { newDbNameInput = it },
+                            label = { Text("Database Name") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            if (newDbNameInput.isNotBlank()) {
+                                val name = newDbNameInput.trim()
+                                showCreateDbDialog = false
+                                newDbNameInput = ""
+                                scope.launch {
+                                    val newProf = DbProfileManager.createNewProfile(context, name)
+                                    viewModel.triggerRefresh()
+                                    viewModel.reloadDatabaseLevelSettings()
+                                    Toast.makeText(context, "Created database: ${newProf.name}", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        },
+                        enabled = newDbNameInput.isNotBlank()
+                    ) {
+                        Text("Create & Switch")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showCreateDbDialog = false; newDbNameInput = "" }) {
+                        Text("Cancel")
+                    }
+                }
+            )
+        }
+
+        if (showImportPasswordDialog) {
+            AlertDialog(
+                onDismissRequest = { showImportPasswordDialog = false; pendingImportFile = null },
+                containerColor = MaterialTheme.colorScheme.surface,
+                title = { Text("Encrypted Database", color = MaterialTheme.colorScheme.primary) },
+                text = {
+                    Column {
+                        Text("This database is encrypted. Please enter master password:")
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = importPasswordInput,
+                            onValueChange = { importPasswordInput = it },
+                            label = { Text("Master Password") },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            if (importPasswordInput.isNotBlank()) {
+                                showImportPasswordDialog = false
+                                showImportNameDialog = true
+                            }
+                        },
+                        enabled = importPasswordInput.isNotBlank()
+                    ) {
+                        Text("Next")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showImportPasswordDialog = false; pendingImportFile = null; importPasswordInput = "" }) {
+                        Text("Cancel")
+                    }
+                }
+            )
+        }
+
+        if (showImportNameDialog) {
+            AlertDialog(
+                onDismissRequest = { showImportNameDialog = false; pendingImportFile = null },
+                containerColor = MaterialTheme.colorScheme.surface,
+                title = { Text("Database Display Name", color = MaterialTheme.colorScheme.primary) },
+                text = {
+                    Column {
+                        Text("Enter a display name for this database profile:")
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = importDisplayNameInput,
+                            onValueChange = { importDisplayNameInput = it },
+                            label = { Text("Display Name") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            if (importDisplayNameInput.isNotBlank() && pendingImportFile != null) {
+                                val displayName = importDisplayNameInput.trim()
+                                val pass = importPasswordInput
+                                val source = pendingImportFile!!
+                                val uri = pendingImportUri
+                                
+                                showImportNameDialog = false
+                                importDisplayNameInput = ""
+                                importPasswordInput = ""
+                                pendingImportFile = null
+                                pendingImportUri = null
+
+                                scope.launch {
+                                    if (pass.isNotEmpty()) {
+                                        EncryptedPrefsHelper.putProfileString("remote_master_password", pass)
+                                    }
+                                    val newProf = DbProfileManager.importProfile(
+                                        context = context,
+                                        sourceFile = source,
+                                        originalUri = uri,
+                                        displayName = displayName,
+                                        isEncrypted = pass.isNotEmpty()
+                                    )
+                                    viewModel.triggerRefresh()
+                                    viewModel.reloadDatabaseLevelSettings()
+                                    Toast.makeText(context, "Imported database: ${newProf.name}", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        },
+                        enabled = importDisplayNameInput.isNotBlank()
+                    ) {
+                        Text("Import & Switch")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showImportNameDialog = false; pendingImportFile = null; importDisplayNameInput = "" }) {
+                        Text("Cancel")
+                    }
+                }
+            )
+        }
+
+        if (showDecryptSwitchDialog && profileToDecrypt != null) {
+            AlertDialog(
+                onDismissRequest = {
+                    showDecryptSwitchDialog = false
+                    profileToDecrypt = null
+                    switchPasswordInput = ""
+                    switchPasswordError = null
+                },
+                containerColor = MaterialTheme.colorScheme.surface,
+                title = { Text("Decrypt Database - ${profileToDecrypt!!.name}", color = MaterialTheme.colorScheme.primary) },
+                text = {
+                    Column {
+                        Text("This database profile is protected with Ultra Secure Mode. Enter Master Password to decrypt and switch in:")
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = switchPasswordInput,
+                            onValueChange = {
+                                switchPasswordInput = it
+                                switchPasswordError = null
+                            },
+                            label = { Text("Master Password") },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        switchPasswordError?.let { err ->
+                            Spacer(Modifier.height(4.dp))
+                            Text(err, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            if (switchPasswordInput.isNotBlank()) {
+                                val pass = switchPasswordInput
+                                val prof = profileToDecrypt!!
+                                scope.launch {
+                                    val res = DbProfileManager.decryptAndSwitchProfile(context, prof.id, pass)
+                                    if (res.isSuccess) {
+                                        viewModel.triggerRefresh()
+                                        viewModel.reloadDatabaseLevelSettings()
+                                        Toast.makeText(context, "Decrypted and switched to database: ${prof.name}", Toast.LENGTH_SHORT).show()
+                                        showDecryptSwitchDialog = false
+                                        profileToDecrypt = null
+                                        switchPasswordInput = ""
+                                        switchPasswordError = null
+                                        drawerState.close()
+                                    } else {
+                                        switchPasswordError = res.exceptionOrNull()?.message ?: "Incorrect Master Password"
+                                    }
+                                }
+                            }
+                        },
+                        enabled = switchPasswordInput.isNotBlank()
+                    ) {
+                        Text("Decrypt & Switch")
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = {
+                            showDecryptSwitchDialog = false
+                            profileToDecrypt = null
+                            switchPasswordInput = ""
+                            switchPasswordError = null
                         }
                     ) {
                         Text("Cancel")
@@ -1123,7 +1592,7 @@ fun HomeView(
                                 viewModel.summaryInitialTab = "Assets"
                                 onNavigate("summary")
                             },
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f))
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
                     ) {
                         HorizontalBalanceChart(accounts = selectedBalances, viewModel = viewModel)
                     }
@@ -1158,6 +1627,8 @@ fun HomeView(
                             val actual = performance?.actualAmount ?: 0.0
                             val limit = budget.amount
                             val percent = if (limit != 0.0) (actual / limit * 100).toInt() else 0
+                            val available = limit - actual
+                            val formattedAvailable = viewModel.formatAmount(available)
                             
                             val isGoalMet = if (budget.higherIsBetter) {
                                 actual >= limit
@@ -1168,11 +1639,32 @@ fun HomeView(
                             val catNames = budgetWithRelations.categories.joinToString(", ") { it.name }
 
                             Card(
-                                modifier = Modifier.width(180.dp).clickable { onTabChange("budgets") }
+                                modifier = Modifier.width(190.dp).clickable { onTabChange("budgets") },
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
                             ) {
                                 Column(modifier = Modifier.padding(12.dp)) {
                                     Text(budget.name ?: catNames, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                                    Text("$percent%", style = MaterialTheme.typography.titleMedium, color = statusColor, fontWeight = FontWeight.Bold)
+                                    Spacer(Modifier.height(4.dp))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text("$percent%", style = MaterialTheme.typography.titleMedium, color = statusColor, fontWeight = FontWeight.Bold)
+                                        Text(
+                                            formattedAvailable,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (available < 0) Color.Red else MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Text(
+                                        if (budget.higherIsBetter) stringResource(R.string.label_remaining) else stringResource(R.string.label_available),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.Gray
+                                    )
                                     LinearProgressIndicator(
                                         progress = (actual / limit).toFloat().coerceIn(0f, 1f),
                                         modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
@@ -1349,11 +1841,11 @@ fun AnalysisView(
                 } catch(e: Exception) { return@filter false }
             }
 
-            if (categoryFilterIds != null && inv.detail.transaction.categoryId !in categoryFilterIds!!) return@filter false
+            categoryFilterIds?.let { ids -> if (inv.detail.transaction.categoryId !in ids) return@filter false }
             
-            if (tagFilterIds != null) {
+            tagFilterIds?.let { ids ->
                 val txnTags = inv.detail.transaction.tags?.split(",")?.mapNotNull { it.toIntOrNull() } ?: emptyList()
-                if (txnTags.none { it in tagFilterIds!! }) return@filter false
+                if (txnTags.none { it in ids }) return@filter false
             }
 
             true
@@ -1381,42 +1873,41 @@ fun AnalysisView(
         BackHandler { viewModel.selectedTransactionDetail = null }
         AddTransactionScreen(viewModel = viewModel, onBack = { viewModel.selectedTransactionDetail = null }, onNavigate = onNavigate, readOnly = true)
     } else if (showDetailList != null) {
+        val detail = showDetailList!!
         BackHandler { showDetailList = null }
-        val filteredList = remember(transactions, type, accountsSubTab, analysisSelectedAccountId, showDetailList, isMainLevelAnalysis) {
+        val filteredList = remember(transactions, type, accountsSubTab, analysisSelectedAccountId, detail, isMainLevelAnalysis) {
             if (type == "Account") {
-            
                 if (accountsSubTab == "Spending") {
-                    transactions.filter { it.transaction.accountId == analysisSelectedAccountId && it.categoryName == showDetailList }
+                    transactions.filter { it.transaction.accountId == analysisSelectedAccountId && it.categoryName == detail }
                 } else if (accountsSubTab == "Source") {
                     transactions.filter { 
                         it.transaction.categoryId == null &&
-                        ((it.transaction.accountId == analysisSelectedAccountId && it.toAccountName == showDetailList) || 
-                         (it.transaction.toAccountId == analysisSelectedAccountId && it.accountName == showDetailList))
+                        ((it.transaction.accountId == analysisSelectedAccountId && it.toAccountName == detail) || 
+                         (it.transaction.toAccountId == analysisSelectedAccountId && it.accountName == detail))
                     }
                 } else {
-                    transactions.filter { it.accountName == showDetailList || it.toAccountName == showDetailList }
+                    transactions.filter { it.accountName == detail || it.toAccountName == detail }
                 }
             } else if (type == "Expense" || type == "Income") {
-            
                 transactions.filter { 
                     val catName = it.categoryName ?: uncategorizedLabel
                     if (isMainLevelAnalysis) {
                         val mainPart = if (catName.contains(":")) catName.split(":").first().trim() else catName
-                        mainPart == showDetailList
+                        mainPart == detail
                     } else {
                         val minorPart = if (catName.contains(":")) catName.split(":").last().trim() else catName
-                        minorPart == showDetailList
+                        minorPart == detail
                     }
                 }
-            } else if (showDetailList!!.startsWith("MERCHANT:")) {
-                val merchant = showDetailList!!.removePrefix("MERCHANT:")
+            } else if (detail.startsWith("MERCHANT:")) {
+                val merchant = detail.removePrefix("MERCHANT:")
                 transactions.filter { it.transaction.merchantName == merchant }
             } else {
-                transactions.filter { it.accountName == showDetailList || it.toAccountName == showDetailList }
+                transactions.filter { it.accountName == detail || it.toAccountName == detail }
             }
         }
         TransactionListOverlay(
-            title = showDetailList!!,
+            title = detail,
             transactions = filteredList,
             viewModel = viewModel,
             onBack = { showDetailList = null }
@@ -1516,82 +2007,114 @@ fun AnalysisView(
                 }
             }
                 
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, top = 0.dp, end = 4.dp, bottom = 0.dp)) {
-                IconButton(onClick = {
-                    month = month.minusYears(1)
-                    startDate = month.withDayOfMonth(1).format(DateTimeFormatter.ISO_DATE)
-                    endDate = month.with(TemporalAdjusters.lastDayOfMonth()).format(DateTimeFormatter.ISO_DATE)
-                }) {
-                    Icon(Icons.Default.KeyboardDoubleArrowLeft, contentDescription = "Prev Year")
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 0.dp)) {
+                IconButton(
+                    onClick = {
+                        month = month.minusYears(1)
+                        startDate = month.withDayOfMonth(1).format(DateTimeFormatter.ISO_DATE)
+                        endDate = month.with(TemporalAdjusters.lastDayOfMonth()).format(DateTimeFormatter.ISO_DATE)
+                    },
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(Icons.Default.KeyboardDoubleArrowLeft, contentDescription = "Prev Year", modifier = Modifier.size(18.dp))
                 }
-                IconButton(onClick = {
-                    month = month.minusMonths(1)
-                    startDate = month.withDayOfMonth(1).format(DateTimeFormatter.ISO_DATE)
-                    endDate = month.with(TemporalAdjusters.lastDayOfMonth()).format(DateTimeFormatter.ISO_DATE)
-                }) {
-                    Icon(Icons.Default.ChevronLeft, contentDescription = "Prev Month")
+                IconButton(
+                    onClick = {
+                        month = month.minusMonths(1)
+                        startDate = month.withDayOfMonth(1).format(DateTimeFormatter.ISO_DATE)
+                        endDate = month.with(TemporalAdjusters.lastDayOfMonth()).format(DateTimeFormatter.ISO_DATE)
+                    },
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(Icons.Default.ChevronLeft, contentDescription = "Prev Month", modifier = Modifier.size(18.dp))
                 }
 
                 var monthMenuExpanded by remember { mutableStateOf(false) }
                 var yearMenuExpanded by remember { mutableStateOf(false) }
                 
-                Box(modifier = Modifier.weight(1f)) {
-                    TextButton(onClick = { monthMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
-                        val locale = Locale.getDefault()
-                        Text(month.format(DateTimeFormatter.ofPattern("MMM", locale)))
-                        Icon(Icons.Default.ArrowDropDown, "")
-                    }
-                    DropdownMenu(expanded = monthMenuExpanded, onDismissRequest = { monthMenuExpanded = false }) {
-                        val locale = Locale.getDefault()
-                        (1..12).forEach { m ->
-                            val mObj = Month.of(m)
-                            DropdownMenuItem(
-                                text = { Text(mObj.getDisplayName(java.time.format.TextStyle.SHORT, locale)) },
-                                onClick = {
-                                    month = month.withMonth(m)
-                                    startDate = month.withDayOfMonth(1).format(DateTimeFormatter.ISO_DATE)
-                                    endDate = month.with(TemporalAdjusters.lastDayOfMonth()).format(DateTimeFormatter.ISO_DATE)
-                                    monthMenuExpanded = false
-                                }
+                Row(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box {
+                        TextButton(
+                            onClick = { monthMenuExpanded = true },
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                        ) {
+                            val locale = Locale.getDefault()
+                            Text(
+                                month.format(DateTimeFormatter.ofPattern("MMM", locale)),
+                                maxLines = 1,
+                                softWrap = false
                             )
+                            Icon(Icons.Default.ArrowDropDown, "", modifier = Modifier.size(16.dp))
+                        }
+                        DropdownMenu(expanded = monthMenuExpanded, onDismissRequest = { monthMenuExpanded = false }) {
+                            val locale = Locale.getDefault()
+                            (1..12).forEach { m ->
+                                val mObj = Month.of(m)
+                                DropdownMenuItem(
+                                    text = { Text(mObj.getDisplayName(java.time.format.TextStyle.SHORT, locale)) },
+                                    onClick = {
+                                        month = month.withMonth(m)
+                                        startDate = month.withDayOfMonth(1).format(DateTimeFormatter.ISO_DATE)
+                                        endDate = month.with(TemporalAdjusters.lastDayOfMonth()).format(DateTimeFormatter.ISO_DATE)
+                                        monthMenuExpanded = false
+                                    }
+                                )
+                            }
                         }
                     }
-                }
-                
-                Box(modifier = Modifier.weight(1f)) {
-                    TextButton(onClick = { yearMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) {
-                        Text(month.year.toString())
-                        Icon(Icons.Default.ArrowDropDown, "")
-                    }
-                    DropdownMenu(expanded = yearMenuExpanded, onDismissRequest = { yearMenuExpanded = false }) {
-                        val currentYear = LocalDate.now().year
-                        (currentYear - 5..currentYear + 5).forEach { y ->
-                            DropdownMenuItem(
-                                text = { Text(y.toString()) },
-                                onClick = {
-                                    month = month.withYear(y)
-                                    startDate = month.withDayOfMonth(1).format(DateTimeFormatter.ISO_DATE)
-                                    endDate = month.with(TemporalAdjusters.lastDayOfMonth()).format(DateTimeFormatter.ISO_DATE)
-                                    yearMenuExpanded = false
-                                }
+                    
+                    Box {
+                        TextButton(
+                            onClick = { yearMenuExpanded = true },
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                        ) {
+                            Text(
+                                month.year.toString(),
+                                maxLines = 1,
+                                softWrap = false
                             )
+                            Icon(Icons.Default.ArrowDropDown, "", modifier = Modifier.size(16.dp))
+                        }
+                        DropdownMenu(expanded = yearMenuExpanded, onDismissRequest = { yearMenuExpanded = false }) {
+                            val currentYear = LocalDate.now().year
+                            (currentYear - 5..currentYear + 5).forEach { y ->
+                                DropdownMenuItem(
+                                    text = { Text(y.toString()) },
+                                    onClick = {
+                                        month = month.withYear(y)
+                                        startDate = month.withDayOfMonth(1).format(DateTimeFormatter.ISO_DATE)
+                                        endDate = month.with(TemporalAdjusters.lastDayOfMonth()).format(DateTimeFormatter.ISO_DATE)
+                                        yearMenuExpanded = false
+                                    }
+                                )
+                            }
                         }
                     }
                 }
 
-                IconButton(onClick = {
-                    month = month.plusMonths(1)
-                    startDate = month.withDayOfMonth(1).format(DateTimeFormatter.ISO_DATE)
-                    endDate = month.with(TemporalAdjusters.lastDayOfMonth()).format(DateTimeFormatter.ISO_DATE)
-                }) {
-                    Icon(Icons.Default.ChevronRight, contentDescription = "Next Month")
+                IconButton(
+                    onClick = {
+                        month = month.plusMonths(1)
+                        startDate = month.withDayOfMonth(1).format(DateTimeFormatter.ISO_DATE)
+                        endDate = month.with(TemporalAdjusters.lastDayOfMonth()).format(DateTimeFormatter.ISO_DATE)
+                    },
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(Icons.Default.ChevronRight, contentDescription = "Next Month", modifier = Modifier.size(18.dp))
                 }
-                IconButton(onClick = {
-                    month = month.plusYears(1)
-                    startDate = month.withDayOfMonth(1).format(DateTimeFormatter.ISO_DATE)
-                    endDate = month.with(TemporalAdjusters.lastDayOfMonth()).format(DateTimeFormatter.ISO_DATE)
-                }) {
-                    Icon(Icons.Default.KeyboardDoubleArrowRight, contentDescription = "Next Year")
+                IconButton(
+                    onClick = {
+                        month = month.plusYears(1)
+                        startDate = month.withDayOfMonth(1).format(DateTimeFormatter.ISO_DATE)
+                        endDate = month.with(TemporalAdjusters.lastDayOfMonth()).format(DateTimeFormatter.ISO_DATE)
+                    },
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(Icons.Default.KeyboardDoubleArrowRight, contentDescription = "Next Year", modifier = Modifier.size(18.dp))
                 }
             }
 
@@ -1602,7 +2125,7 @@ fun AnalysisView(
                     val accountId = analysisSelectedAccountId!!
                     
                     val accountObj = allAccountsList.find { it.id == accountId }
-                    val initialBalance: Long = accountObj?.openingBalanceMinorUnits ?: (accountObj?.openingBalance?.let { (it * 100).toLong() } ?: 0L)
+                    val initialBalance: Long = accountObj?.openingBalanceMinorUnits ?: (accountObj?.openingBalance?.let { kotlin.math.round(it * 100.0).toLong() } ?: 0L)
                     
                     val txnsBefore = allTransactionsList.filter { 
                         it.transaction.date < startDate && 
@@ -1611,7 +2134,7 @@ fun AnalysisView(
                     
                     var mCalculatedBalance: Long = initialBalance
                     txnsBefore.forEach { t ->
-                        val amt: Long = t.transaction.amountMinorUnits ?: (t.transaction.amount * 100).toLong()
+                        val amt: Long = t.transaction.amountMinorUnits ?: kotlin.math.round(t.transaction.amount * 100.0).toLong()
                         if (t.transaction.toAccountId == accountId) mCalculatedBalance = mCalculatedBalance + amt
                         else if (t.transaction.accountId == accountId) {
                             if (t.categoryType == "income") mCalculatedBalance = mCalculatedBalance + amt else mCalculatedBalance = mCalculatedBalance - amt
@@ -1633,7 +2156,7 @@ fun AnalysisView(
                         
                         var dayChange: Long = 0L
                         dayTxns.forEach { t ->
-                            val amt: Long = t.transaction.amountMinorUnits ?: (t.transaction.amount * 100).toLong()
+                            val amt: Long = t.transaction.amountMinorUnits ?: kotlin.math.round(t.transaction.amount * 100.0).toLong()
                             if (t.transaction.toAccountId == accountId) dayChange = dayChange + amt
                             else if (t.transaction.accountId == accountId) {
                                 if (t.categoryType == "income") dayChange = dayChange + amt else dayChange = dayChange - amt
@@ -1648,11 +2171,11 @@ fun AnalysisView(
                     val end = LocalDate.parse(endDate)
                     
                     val txnsBefore = allTransactionsList.filter { it.transaction.date < startDate }
-                    val initialNetPosition: Long = allAccountsList.sumOf { it.openingBalanceMinorUnits ?: (it.openingBalance * 100).toLong() }
+                    val initialNetPosition: Long = allAccountsList.sumOf { it.openingBalanceMinorUnits ?: kotlin.math.round(it.openingBalance * 100.0).toLong() }
                     
                     var mCalculatedNetPosition: Long = initialNetPosition
                     txnsBefore.forEach { t ->
-                        val amt: Long = t.transaction.amountMinorUnits ?: (t.transaction.amount * 100).toLong()
+                        val amt: Long = t.transaction.amountMinorUnits ?: kotlin.math.round(t.transaction.amount * 100.0).toLong()
                         if (t.transaction.toAccountId == null) {
                             if (t.categoryType == "income") mCalculatedNetPosition = mCalculatedNetPosition + amt 
                             else if (t.categoryType == "expense") mCalculatedNetPosition = mCalculatedNetPosition - amt 
@@ -1670,7 +2193,7 @@ fun AnalysisView(
                         
                         var dayChange: Long = 0L
                         dayTxns.forEach { t ->
-                            val amt: Long = t.transaction.amountMinorUnits ?: (t.transaction.amount * 100).toLong()
+                            val amt: Long = t.transaction.amountMinorUnits ?: kotlin.math.round(t.transaction.amount * 100.0).toLong()
                             if (t.transaction.toAccountId == null) {
                                 if (t.categoryType == "income") dayChange = dayChange + amt 
                                 else if (t.categoryType == "expense") dayChange = dayChange - amt 
@@ -1689,7 +2212,7 @@ fun AnalysisView(
                     val targetType = if (type == "Expense") "expense" else "income"
                     val filteredTxns = transactions.filter { 
                         it.categoryType?.lowercase() == targetType && 
-                        (categoryFilterIds == null || it.transaction.categoryId in categoryFilterIds!!) &&
+                        (categoryFilterIds == null || (categoryFilterIds != null && it.transaction.categoryId in categoryFilterIds!!)) &&
                         (analysisSelectedAccountId == null || it.transaction.accountId == analysisSelectedAccountId || it.transaction.toAccountId == analysisSelectedAccountId)
                     }
                     
@@ -1697,13 +2220,13 @@ fun AnalysisView(
                         filteredTxns.groupBy { 
                             val name = it.categoryName ?: uncategorizedLabel
                             if (name.contains(":")) name.split(":").first().trim() else name
-                        }.mapValues { it.value.sumOf { t -> t.transaction.amountMinorUnits ?: (t.transaction.amount * 100).toLong() } }
+                        }.mapValues { it.value.sumOf { t -> t.transaction.amountMinorUnits ?: kotlin.math.round(t.transaction.amount * 100.0).toLong() } }
                         .toList().sortedByDescending { it.second }
                     } else {
                         filteredTxns.groupBy { 
                             val name = it.categoryName ?: uncategorizedLabel
                             if (name.contains(":")) name.split(":").last().trim() else name
-                        }.mapValues { it.value.sumOf { t -> t.transaction.amountMinorUnits ?: (t.transaction.amount * 100).toLong() } }
+                        }.mapValues { it.value.sumOf { t -> t.transaction.amountMinorUnits ?: kotlin.math.round(t.transaction.amount * 100.0).toLong() } }
                         .toList().sortedByDescending { it.second }
                     }
                 }
@@ -1721,7 +2244,7 @@ fun AnalysisView(
                             .groupBy { it.categoryName ?: uncategorizedLabel }
                             .mapValues { entry -> 
                                 entry.value.sumOf { 
-                                    val amt = it.transaction.amountMinorUnits ?: (it.transaction.amount * 100).toLong()
+                                    val amt = it.transaction.amountMinorUnits ?: kotlin.math.round(it.transaction.amount * 100.0).toLong()
                                     if (it.categoryType == "income") amt else -amt 
                                 } 
                             }
@@ -1731,7 +2254,7 @@ fun AnalysisView(
                             .groupBy { if (it.transaction.accountId == analysisSelectedAccountId) it.toAccountName ?: stringResource(R.string.label_other) else it.accountName }
                             .mapValues { entry ->
                                 entry.value.sumOf {
-                                    val amt = it.transaction.amountMinorUnits ?: (it.transaction.amount * 100).toLong()
+                                    val amt = it.transaction.amountMinorUnits ?: kotlin.math.round(it.transaction.amount * 100.0).toLong()
                                     if (it.transaction.toAccountId == analysisSelectedAccountId) amt
                                     else -amt
                                 }
@@ -1742,13 +2265,13 @@ fun AnalysisView(
                     }
                 }
                 "Tags" -> tags.map { tag ->
-                    val total = transactions.filter { t -> t.transaction.tags?.split(",")?.contains(tag.id.toString()) == true }.sumOf { t -> t.transaction.amountMinorUnits ?: (t.transaction.amount * 100).toLong() }
+                    val total = transactions.filter { t -> t.transaction.tags?.split(",")?.contains(tag.id.toString()) == true }.sumOf { t -> t.transaction.amountMinorUnits ?: kotlin.math.round(t.transaction.amount * 100.0).toLong() }
                     tag.name to total
                 }.filter { it.second > 0 }.sortedByDescending { it.second }
                 "Merchants" -> {
-                    transactions.filter { it.transaction.merchantName != null && it.transaction.merchantName!!.isNotBlank() }
-                        .groupBy { it.transaction.merchantName!! }
-                        .mapValues { it.value.sumOf { t -> t.transaction.amountMinorUnits ?: (t.transaction.amount * 100).toLong() } }
+                    transactions.filter { !it.transaction.merchantName.isNullOrBlank() }
+                        .groupBy { it.transaction.merchantName.orEmpty() }
+                        .mapValues { it.value.sumOf { t -> t.transaction.amountMinorUnits ?: kotlin.math.round(t.transaction.amount * 100.0).toLong() } }
                         .toList().sortedByDescending { it.second }
                 }
                 "Networth" -> bTrendData

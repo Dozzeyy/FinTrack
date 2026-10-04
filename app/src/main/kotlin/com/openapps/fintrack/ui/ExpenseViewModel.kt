@@ -38,6 +38,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.encodeToString
+import com.openapps.fintrack.domain.model.calculateCcCycle
 import kotlinx.serialization.json.Json
 import okhttp3.*
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -118,6 +119,11 @@ class ExpenseViewModel @Inject constructor(
 ) : AndroidViewModel(application) {
     internal val prefs = sharedPreferences
     internal val repository: FinanceRepository get() = repositoryProvider.get()
+    
+    val categoryClassifier = com.openapps.fintrack.domain.ai.CategoryClassifier()
+    val accountClassifier = com.openapps.fintrack.domain.ai.AccountClassifier()
+    val merchantClassifier = com.openapps.fintrack.domain.ai.MerchantClassifier()
+    val amountPredictor = com.openapps.fintrack.domain.ai.AmountPredictor()
     
     private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { sharedPreferences, key ->
         when (key) {
@@ -217,7 +223,8 @@ class ExpenseViewModel @Inject constructor(
     var inactivityTimeout by mutableStateOf(prefs.getString("inactivity_timeout", "1") ?: "1")
     var autoReadEnabled by mutableStateOf(prefs.getBoolean("auto_read_enabled", false))
     var currentTheme by mutableStateOf(prefs.getString("theme", "System") ?: "System")
-    var currentPrimaryColor by mutableStateOf(prefs.getInt("primary_color", 0xFF6200EE.toInt()))
+    var currentPrimaryColor by mutableStateOf(prefs.getInt("primary_color", 0xFF2196F3.toInt()))
+    var currentSurfaceColor by mutableStateOf(prefs.getInt("surface_color", 0))
     var smsCurrencies by mutableStateOf(prefs.getString("sms_currencies", "INR,USD") ?: "INR,USD")
     var smsKeywords by mutableStateOf(prefs.getString("sms_keywords", "spent,paid") ?: "spent,paid")
     var smsConditionType by mutableStateOf(prefs.getString("sms_condition_type", "Any") ?: "Any")
@@ -274,15 +281,20 @@ class ExpenseViewModel @Inject constructor(
         prefs.edit().putBoolean("disable_transaction_deletion", enabled).apply()
     }
 
+    private fun dbKey(key: String): String {
+        val activeId = com.openapps.fintrack.data.DbProfileManager.activeProfileId.value
+        return if (activeId == "default") key else "${activeId}_$key"
+    }
+
     // WebDAV
-    var remoteSyncEnabled by mutableStateOf(prefs.getBoolean("remote_sync_enabled", false))
-    var webdavUrl by mutableStateOf(EncryptedPrefsHelper.getString("webdav_url", "") ?: "")
-    var webdavUsername by mutableStateOf(EncryptedPrefsHelper.getString("webdav_user", "") ?: "")
-    var webdavPassword by mutableStateOf(EncryptedPrefsHelper.getString("webdav_pass", "") ?: "")
+    var remoteSyncEnabled by mutableStateOf(prefs.getBoolean(dbKey("remote_sync_enabled"), false))
+    var webdavUrl by mutableStateOf(EncryptedPrefsHelper.getProfileString("webdav_url", "") ?: "")
+    var webdavUsername by mutableStateOf(EncryptedPrefsHelper.getProfileString("webdav_user", "") ?: "")
+    var webdavPassword by mutableStateOf(EncryptedPrefsHelper.getProfileString("webdav_pass", "") ?: "")
     var serverPort by mutableStateOf(prefs.getInt("server_port", 8080))
-    var syncFrequency by mutableStateOf(prefs.getString("sync_frequency", "1 day") ?: "1 day")
-    var lastSyncTime by mutableStateOf(prefs.getString("last_sync_time", "Never") ?: "Never")
-    var lastSyncSize by mutableStateOf(prefs.getString("last_sync_size", "") ?: "")
+    var syncFrequency by mutableStateOf(prefs.getString(dbKey("sync_frequency"), "1 day") ?: "1 day")
+    var lastSyncTime by mutableStateOf(prefs.getString(dbKey("last_sync_time"), "Never") ?: "Never")
+    var lastSyncSize by mutableStateOf(prefs.getString(dbKey("last_sync_size"), "") ?: "")
     var lastRateRefreshTime by mutableStateOf(prefs.getString("last_rate_refresh_time", "Never") ?: "Never")
     var isSyncing by mutableStateOf(false)
     var syncStatus by mutableStateOf("")
@@ -290,10 +302,10 @@ class ExpenseViewModel @Inject constructor(
     var syncProgress by mutableStateOf(0f)
     var syncTotalSize by mutableStateOf(0L)
     var syncProcessedSize by mutableStateOf(0L)
-    var syncLastStatus by mutableStateOf(prefs.getString("last_sync_status", "Never") ?: "Never")
-    var syncLastSuccessTime by mutableStateOf(prefs.getString("last_sync_success_time", "Never") ?: "Never")
-    var syncLastAttemptTime by mutableStateOf(prefs.getString("last_sync_attempt_time", "Never") ?: "Never")
-    var syncLastAttemptError by mutableStateOf(prefs.getString("last_sync_attempt_error", "") ?: "")
+    var syncLastStatus by mutableStateOf(prefs.getString(dbKey("last_sync_status"), "Never") ?: "Never")
+    var syncLastSuccessTime by mutableStateOf(prefs.getString(dbKey("last_sync_success_time"), "Never") ?: "Never")
+    var syncLastAttemptTime by mutableStateOf(prefs.getString(dbKey("last_sync_attempt_time"), "Never") ?: "Never")
+    var syncLastAttemptError by mutableStateOf(prefs.getString(dbKey("last_sync_attempt_error"), "") ?: "")
 
     var currentSyncStatus by mutableStateOf("")
 
@@ -303,12 +315,30 @@ class ExpenseViewModel @Inject constructor(
     private var pendingSyncJob: Job? = null
 
     // Security
-    var encryptRemoteEnabled by mutableStateOf(prefs.getBoolean("encrypt_remote_enabled", false))
-    var remoteMasterPassword by mutableStateOf(EncryptedPrefsHelper.getString("remote_master_password", "")?.toCharArray() ?: charArrayOf())
-    var secureModeEnabled by mutableStateOf(prefs.getBoolean("secure_mode_enabled", false))
+    var encryptRemoteEnabled by mutableStateOf(prefs.getBoolean(dbKey("encrypt_remote_enabled"), false))
+    var remoteMasterPassword by mutableStateOf(EncryptedPrefsHelper.getProfileString("remote_master_password", "")?.toCharArray() ?: charArrayOf())
+    var secureModeEnabled by mutableStateOf(prefs.getBoolean(dbKey("secure_mode_enabled"), false))
     var isDatabaseDecrypted by mutableStateOf(false)
     var isPickingFile by mutableStateOf(false)
     var isImportingDatabase by mutableStateOf(false)
+
+    fun reloadDatabaseLevelSettings() {
+        remoteSyncEnabled = prefs.getBoolean(dbKey("remote_sync_enabled"), false)
+        webdavUrl = EncryptedPrefsHelper.getProfileString("webdav_url", "") ?: ""
+        webdavUsername = EncryptedPrefsHelper.getProfileString("webdav_user", "") ?: ""
+        webdavPassword = EncryptedPrefsHelper.getProfileString("webdav_pass", "") ?: ""
+        syncFrequency = prefs.getString(dbKey("sync_frequency"), "1 day") ?: "1 day"
+        
+        encryptRemoteEnabled = prefs.getBoolean(dbKey("encrypt_remote_enabled"), false)
+        val passStr = EncryptedPrefsHelper.getProfileString("remote_master_password", "") ?: ""
+        remoteMasterPassword = passStr.toCharArray()
+        secureModeEnabled = prefs.getBoolean(dbKey("secure_mode_enabled"), false)
+        isDatabaseDecrypted = !secureModeEnabled
+        
+        lastSyncTime = prefs.getString(dbKey("last_sync_time"), "Never") ?: "Never"
+        lastSyncSize = prefs.getString(dbKey("last_sync_size"), "") ?: ""
+        syncLastStatus = prefs.getString(dbKey("last_sync_status"), "Never") ?: "Never"
+    }
     
     private val encryptionMutex = Mutex()
     private val serverManager: ServerManager by lazy { 
@@ -342,6 +372,13 @@ class ExpenseViewModel @Inject constructor(
                 - Transaction import through Excel (.xlsx or .xls).
                 - Attach files when recording entries.
                 - Database info in database selection.
+                - UI Background color customization.
+                - Tags dashboard.
+                - Added extra more category icons.
+                - Smart auto category and account selection when amount or merchant name is entered first.
+                - Financial calculators like NPV, XIRR, SIP etc.
+                - Vehicle expense dashboard.
+                - Open multiple db at a time in the app.
                 - Other compatibility bug fixes.
             """.trimIndent()
             showWhatIsNew = true
@@ -358,6 +395,63 @@ class ExpenseViewModel @Inject constructor(
         prefs.registerOnSharedPreferenceChangeListener(prefListener)
         scheduleReminders()
         scheduleCcAlerts()
+        trainClassifiers()
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun trainClassifiers() {
+        viewModelScope.launch {
+            _refreshTrigger.flatMapLatest {
+                repository.getAllTransactionsWithDetails()
+            }.collect { transactions ->
+                categoryClassifier.clear()
+                accountClassifier.clear()
+                merchantClassifier.clear()
+                amountPredictor.clear()
+                
+                if (transactions.isNotEmpty()) {
+                    transactions.forEach { txn ->
+                        val text = buildString {
+                            txn.transaction.note?.let { append(it).append(" ") }
+                            txn.transaction.merchantName?.let { append(it) }
+                        }.trim()
+                        
+                        val amount = txn.transaction.amount
+                        val noteText = txn.transaction.note ?: ""
+                        val mName = txn.transaction.merchantName
+                        if (text.isNotBlank() || amount > 0.0) {
+                            txn.transaction.categoryId?.let { catId ->
+                                categoryClassifier.train(text, amount, catId)
+                            }
+                            accountClassifier.train(text, amount, txn.transaction.accountId)
+                            if (!mName.isNullOrBlank()) {
+                                merchantClassifier.train(noteText, amount, mName)
+                            }
+                            if (amount > 0.0) {
+                                amountPredictor.train(text, amount)
+                            }
+                        }
+                    }
+                    Log.d("SmartCategorization", "Trained classifiers with ${transactions.size} transactions.")
+                }
+            }
+        }
+    }
+
+    fun predictCategory(text: String, amount: Double? = null): Int? {
+        return categoryClassifier.predict(text, amount)
+    }
+
+    fun predictAccount(text: String, amount: Double? = null): Int? {
+        return accountClassifier.predict(text, amount)
+    }
+
+    fun predictMerchant(text: String, amount: Double? = null): String? {
+        return merchantClassifier.predict(text, amount)
+    }
+
+    fun predictAmount(text: String): Double? {
+        return amountPredictor.predict(text)
     }
 
     override fun onCleared() {
@@ -368,6 +462,7 @@ class ExpenseViewModel @Inject constructor(
     // Updates
     fun updateTheme(t: String) { currentTheme = t; prefs.edit().putString("theme", t).apply() }
     fun updatePrimaryColor(c: Int) { currentPrimaryColor = c; prefs.edit().putInt("primary_color", c).apply() }
+    fun updateSurfaceColor(c: Int) { currentSurfaceColor = c; prefs.edit().putInt("surface_color", c).apply() }
     fun updateInactivityTimeout(v: String) { inactivityTimeout = v; prefs.edit().putString("inactivity_timeout", v).apply() }
     fun updateAutoReadEnabled(e: Boolean) { autoReadEnabled = e; prefs.edit().putBoolean("auto_read_enabled", e).apply() }
     fun updateSmsCurrencies(v: String) { smsCurrencies = v; prefs.edit().putString("sms_currencies", v).apply() }
@@ -390,12 +485,12 @@ class ExpenseViewModel @Inject constructor(
     fun updateCcAlertEnabled(e: Boolean) { ccAlertEnabled = e; prefs.edit().putBoolean("cc_alert_enabled", e).apply(); scheduleCcAlerts() }
     fun updateAttachmentsEnabled(e: Boolean) { attachmentsEnabled = e; prefs.edit().putBoolean("attachments_enabled", e).apply() }
     fun updateAttachmentFolderUri(uri: String?) { attachmentFolderUri = uri; prefs.edit().putString("attachment_folder_uri", uri).apply() }
-    fun updateRemoteSyncEnabled(e: Boolean) { remoteSyncEnabled = e; prefs.edit().putBoolean("remote_sync_enabled", e).apply() }
-    fun updateSyncFrequency(f: String) { syncFrequency = f; prefs.edit().putString("sync_frequency", f).apply() }
+    fun updateRemoteSyncEnabled(e: Boolean) { remoteSyncEnabled = e; prefs.edit().putBoolean(dbKey("remote_sync_enabled"), e).apply() }
+    fun updateSyncFrequency(f: String) { syncFrequency = f; prefs.edit().putString(dbKey("sync_frequency"), f).apply() }
     fun updateWebdavUrl(u: String) { 
         val cleanUrl = if (u.startsWith("http://", ignoreCase = true)) "https://" + u.substring(7) else u
         webdavUrl = cleanUrl
-        EncryptedPrefsHelper.putString("webdav_url", cleanUrl) 
+        EncryptedPrefsHelper.putProfileString("webdav_url", cleanUrl) 
     }
     fun updateServerPort(p: Int) {
         serverPort = p
@@ -404,14 +499,14 @@ class ExpenseViewModel @Inject constructor(
             serverManager.restartServer(httpPort = p, httpsPort = if (p == 8080) 8443 else p + 1)
         }
     }
-    fun updateWebdavUsername(u: String) { webdavUsername = u; EncryptedPrefsHelper.putString("webdav_user", u) }
-    fun updateWebdavPassword(p: String) { webdavPassword = p; EncryptedPrefsHelper.putString("webdav_pass", p) }
+    fun updateWebdavUsername(u: String) { webdavUsername = u; EncryptedPrefsHelper.putProfileString("webdav_user", u) }
+    fun updateWebdavPassword(p: String) { webdavPassword = p; EncryptedPrefsHelper.putProfileString("webdav_pass", p) }
     fun updateRemoteMasterPassword(p: String) { 
         remoteMasterPassword.fill('\u0000')
         remoteMasterPassword = p.toCharArray()
-        EncryptedPrefsHelper.putString("remote_master_password", p) 
+        EncryptedPrefsHelper.putProfileString("remote_master_password", p) 
     }
-    fun updateEncryptRemote(e: Boolean) { encryptRemoteEnabled = e; prefs.edit().putBoolean("encrypt_remote_enabled", e).apply() }
+    fun updateEncryptRemote(e: Boolean) { encryptRemoteEnabled = e; prefs.edit().putBoolean(dbKey("encrypt_remote_enabled"), e).apply() }
     fun updateTemplateField(f: String, e: Boolean) { val n = templateFields.toMutableSet(); if(e) n.add(f) else n.remove(f); templateFields = n; prefs.edit().putStringSet("template_fields", n).apply() }
     fun updateDisableScreenshots(e: Boolean) { disableScreenshots = e; prefs.edit().putBoolean("disable_screenshots", e).apply() }
     fun updateTapToShowNetPosition(e: Boolean) { tapToShowNetPosition = e; prefs.edit().putBoolean("tap_to_show_net_position", e).apply() }
@@ -504,12 +599,18 @@ class ExpenseViewModel @Inject constructor(
     }
 
     // Security Logic
+    fun getActiveDbFile(): File {
+        val activeProfile = com.openapps.fintrack.data.DbProfileManager.getActiveProfile()
+        val dbFileName = if (activeProfile.id == "default") "expenses_database" else activeProfile.fileName
+        return getApplication<Application>().getDatabasePath(dbFileName)
+    }
+
     fun updateSecureMode(e: Boolean) { 
         if (!e) {
             disableUltraSecureMode {}
         } else {
             secureModeEnabled = true
-            prefs.edit().putBoolean("secure_mode_enabled", true).apply()
+            prefs.edit().putBoolean(dbKey("secure_mode_enabled"), true).apply()
             val bp = getApplication<Application>().getSharedPreferences("backup_prefs", Context.MODE_PRIVATE)
             bp.edit().putBoolean("encrypt_scheduled_backup", true).apply()
             
@@ -526,11 +627,11 @@ class ExpenseViewModel @Inject constructor(
     }
 
     fun disableUltraSecureMode(onRequirePassword: () -> Unit) {
-        val df = getApplication<Application>().getDatabasePath("expenses_database")
+        val df = getActiveDbFile()
         val ef = File(df.path + ".xpt")
         
         if (ef.exists()) {
-            val storedPass = EncryptedPrefsHelper.getString("remote_master_password", "")
+            val storedPass = EncryptedPrefsHelper.getProfileString("remote_master_password", "")
             val passToUse = if (remoteMasterPassword.isNotEmpty()) String(remoteMasterPassword) else storedPass ?: ""
             if (passToUse.isNotEmpty()) {
                 viewModelScope.launch(Dispatchers.IO) {
@@ -538,8 +639,8 @@ class ExpenseViewModel @Inject constructor(
                     withContext(Dispatchers.Main) {
                         if (decSuccess) {
                             secureModeEnabled = false
-                            prefs.edit().putBoolean("secure_mode_enabled", false).apply()
-                            prefs.edit().putBoolean("db_encrypted_at_rest", false).apply()
+                            prefs.edit().putBoolean(dbKey("secure_mode_enabled"), false).apply()
+                            prefs.edit().putBoolean(dbKey("db_encrypted_at_rest"), false).apply()
                             isDatabaseDecrypted = true
                         } else {
                             onRequirePassword()
@@ -551,8 +652,8 @@ class ExpenseViewModel @Inject constructor(
             }
         } else {
             secureModeEnabled = false
-            prefs.edit().putBoolean("secure_mode_enabled", false).apply()
-            prefs.edit().putBoolean("db_encrypted_at_rest", false).apply()
+            prefs.edit().putBoolean(dbKey("secure_mode_enabled"), false).apply()
+            prefs.edit().putBoolean(dbKey("db_encrypted_at_rest"), false).apply()
             isDatabaseDecrypted = true
         }
     }
@@ -562,8 +663,8 @@ class ExpenseViewModel @Inject constructor(
         if (decSuccess) {
             withContext(Dispatchers.Main) {
                 secureModeEnabled = false
-                prefs.edit().putBoolean("secure_mode_enabled", false).apply()
-                prefs.edit().putBoolean("db_encrypted_at_rest", false).apply()
+                prefs.edit().putBoolean(dbKey("secure_mode_enabled"), false).apply()
+                prefs.edit().putBoolean(dbKey("db_encrypted_at_rest"), false).apply()
                 isDatabaseDecrypted = true
             }
             return@withContext true
@@ -572,7 +673,7 @@ class ExpenseViewModel @Inject constructor(
     }
 
     fun checkDatabaseEncryptionStatus(): Boolean {
-        val df = getApplication<Application>().getDatabasePath("expenses_database")
+        val df = getActiveDbFile()
         val ef = File(df.path + ".xpt")
         
         val needsDecryption = ef.exists() || (secureModeEnabled && (!df.exists() || df.length() < 1024))
@@ -581,7 +682,7 @@ class ExpenseViewModel @Inject constructor(
     }
     
     fun encryptDatabaseAtRest() {
-        val storedPass = EncryptedPrefsHelper.getString("remote_master_password", "") ?: ""
+        val storedPass = EncryptedPrefsHelper.getProfileString("remote_master_password", "") ?: ""
         val passToUse: CharArray = if (remoteMasterPassword.isNotEmpty()) remoteMasterPassword.copyOf()
                         else storedPass.toCharArray()
                         
@@ -596,20 +697,21 @@ class ExpenseViewModel @Inject constructor(
             return
         }
 
-        val df = getApplication<Application>().getDatabasePath("expenses_database")
+        val df = getActiveDbFile()
         if (!df.exists()) return
 
         isDatabaseDecrypted = false
-        prefs.edit().putBoolean("db_encrypted_at_rest", true).commit()
+        prefs.edit().putBoolean(dbKey("db_encrypted_at_rest"), true).commit()
 
         runBlocking(Dispatchers.IO) { 
             AppDatabase.databaseMutex.withLock {
                 try { 
-                    val targetDb = getApplication<Application>().getDatabasePath("expenses_database")
+                    val targetDb = getActiveDbFile()
                     if (!targetDb.exists()) return@withLock
                     
                     try { repository.prepareForBackup() } catch(e: Exception) {}
-                    AppDatabase.closeDatabase()
+                    val activeProf = com.openapps.fintrack.data.DbProfileManager.getActiveProfile()
+                    AppDatabase.closeDatabase(activeProf.id)
                     
                     val ef = File(targetDb.path + ".xpt")
                     val result = EncryptionService.encryptFile(targetDb, ef, passToUse)
@@ -621,15 +723,15 @@ class ExpenseViewModel @Inject constructor(
                         
                         remoteMasterPassword.fill('\u0000')
                         remoteMasterPassword = charArrayOf()
-                        Log.d("SecureMode", "Database is now encrypted at rest.")
+                        Log.d("SecureMode", "Database ${activeProf.name} is now encrypted at rest.")
                     } else {
                         isDatabaseDecrypted = true
-                        prefs.edit().putBoolean("db_encrypted_at_rest", false).commit()
+                        prefs.edit().putBoolean(dbKey("db_encrypted_at_rest"), false).commit()
                     }
                 } catch(ex: Exception) { 
                     Log.e("SecureMode", "Background encryption failed", ex) 
                     isDatabaseDecrypted = true
-                    prefs.edit().putBoolean("db_encrypted_at_rest", false).commit()
+                    prefs.edit().putBoolean(dbKey("db_encrypted_at_rest"), false).commit()
                 } finally {
                     passToUse.fill('\u0000')
                 }
@@ -640,19 +742,20 @@ class ExpenseViewModel @Inject constructor(
     suspend fun decryptDatabaseAtRest(p: String, onProgress: (Float) -> Unit = {}): Boolean = withContext(Dispatchers.IO) { 
         AppDatabase.databaseMutex.withLock {
             try { 
-                val df = getApplication<Application>().getDatabasePath("expenses_database")
+                val activeProf = com.openapps.fintrack.data.DbProfileManager.getActiveProfile()
+                val df = getActiveDbFile()
                 val ef = File(df.path + ".xpt")
                 val pChars = p.toCharArray()
 
                 if (!ef.exists()) { 
                     withContext<Unit>(Dispatchers.Main) {
                         isDatabaseDecrypted = true
-                        prefs.edit().putBoolean("db_encrypted_at_rest", false).apply()
+                        prefs.edit().putBoolean(dbKey("db_encrypted_at_rest"), false).apply()
                     }
                     return@withLock true 
                 }
                 
-                AppDatabase.closeDatabase()
+                AppDatabase.closeDatabase(activeProf.id)
                 val filesToDelete = listOf(
                     df,
                     File(df.path + "-shm"),
@@ -668,12 +771,12 @@ class ExpenseViewModel @Inject constructor(
                     ef.delete()
                     withContext<Unit>(Dispatchers.Main) {
                         isDatabaseDecrypted = true
-                        prefs.edit().putBoolean("db_encrypted_at_rest", false).apply()
+                        prefs.edit().putBoolean(dbKey("db_encrypted_at_rest"), false).apply()
                         remoteMasterPassword = pChars
                         triggerRefresh() 
                         processPendingSmsRules()
                     }
-                    Log.d("SecureMode", "Database decrypted successfully from .xpt")
+                    Log.d("SecureMode", "Database ${activeProf.name} decrypted successfully from .xpt")
                     return@withLock true 
                 } else {
                     pChars.fill('\u0000')
@@ -973,6 +1076,7 @@ class ExpenseViewModel @Inject constructor(
     // Data Flows
     @OptIn(ExperimentalCoroutinesApi::class)
     val allTransactions: Flow<List<TransactionWithDetails>> = _refreshTrigger.flatMapLatest { getTransactionsUseCase() }
+    val transactionsDetailed: Flow<List<TransactionWithLinesAndDetails>> = repository.getTransactionsDetailed()
     
     @OptIn(ExperimentalCoroutinesApi::class)
     fun getTransactionHeaderWithLines(headerId: Int): Flow<TransactionWithLinesAndDetails?> = _refreshTrigger.flatMapLatest {
@@ -1145,7 +1249,7 @@ class ExpenseViewModel @Inject constructor(
                     val catId = parts[0].toIntOrNull()
                     val amt = parts[1].toDoubleOrNull() ?: 0.0
                     val note = if (parts.size > 2) parts[2] else null
-                    lines.add(TemplateLine(id = 0, headerId = headerId, accountId = null, toAccountId = null, categoryId = catId, amount = amt, amountMinorUnits = (amt * 100).toLong(), note = note))
+                    lines.add(TemplateLine(id = 0, headerId = headerId, accountId = null, toAccountId = null, categoryId = catId, amount = amt, amountMinorUnits = kotlin.math.round(amt * 100.0).toLong(), note = note))
                 }
             }
         } else {
@@ -1254,6 +1358,11 @@ class ExpenseViewModel @Inject constructor(
     fun deleteGoal(goal: Goal) {
         viewModelScope.launch {
             repository.deleteGoal(goal)
+            repository.deleteAllocationsByGoal(goal.id)
+            repository.deleteGoalRulesByGoal(goal.id)
+            repository.deleteGoalTransactionsByGoal(goal.id)
+            repository.deleteGoalAllocationHistoryByGoal(goal.id)
+            repository.purgeOrphanedGoalAllocations()
             triggerRefresh()
         }
     }
@@ -1339,7 +1448,7 @@ class ExpenseViewModel @Inject constructor(
     }
 
     // TransactionLegacy Management
-    private suspend fun executeAddTransaction(date: String, time: String, accId: Int, catId: Int?, amount: Double, note: String?, toAccId: Int?, tags: String?, type: String, pId: Int? = null, toPId: Int? = null, subN: String? = null, subF: Int? = null, amtO: Double? = null, cur: String? = null, amtB: Double? = null, updId: Int? = null, isNeg: Boolean = false, negOrig: Double? = null, merch: String? = null, isDisc: Boolean = false, invNo: String? = null, dueD: Int? = null, clearInvIds: List<Int> = emptyList(), goalId: Int? = null, fdLast4: String? = null, fdMaturityDate: String? = null, selectedFdCreationHeaderId: Int? = null, attachments: List<String> = emptyList()) {
+    private suspend fun executeAddTransaction(date: String, time: String, accId: Int, catId: Int?, amount: Double, note: String?, toAccId: Int?, tags: String?, type: String, pId: Int? = null, toPId: Int? = null, subN: String? = null, subF: Int? = null, amtO: Double? = null, cur: String? = null, amtB: Double? = null, updId: Int? = null, isNeg: Boolean = false, negOrig: Double? = null, merch: String? = null, isDisc: Boolean = false, invNo: String? = null, dueD: Int? = null, clearInvIds: List<Int> = emptyList(), goalId: Int? = null, fdLast4: String? = null, fdMaturityDate: String? = null, selectedFdCreationHeaderId: Int? = null, attachments: List<String> = emptyList(), odometerValue: Double? = null, fuelPricePerLiter: Double? = null) {
         val lines = listOf(
             TransactionLineData(
                 accountId = accId,
@@ -1354,7 +1463,9 @@ class ExpenseViewModel @Inject constructor(
                 isDiscretionary = isDisc,
                 note = null,
                 fdLast4 = fdLast4,
-                fdMaturityDate = fdMaturityDate
+                fdMaturityDate = fdMaturityDate,
+                odometerValue = odometerValue,
+                fuelPricePerLiter = fuelPricePerLiter
             )
         )
         val tagIds = tags?.split(",")?.mapNotNull { it.trim().toIntOrNull() } ?: emptyList()
@@ -1387,9 +1498,9 @@ class ExpenseViewModel @Inject constructor(
             }
         }
     }
-    fun addTransaction(date: String, time: String, accountId: Int, categoryId: Int?, amount: Double, note: String?, toAccountId: Int?, tags: String?, type: String, partyId: Int? = null, toPartyId: Int? = null, subName: String? = null, subFrequency: Int? = null, amountOriginal: Double? = null, currencyCode: String? = null, amountBase: Double? = null, updateId: Int? = null, isNegotiated: Boolean = false, negotiationAmountOriginal: Double? = null, merchantName: String? = null, isDiscretionary: Boolean = false, invoiceNumber: String? = null, dueDays: Int? = null, clearInvoiceIds: List<Int> = emptyList(), goalId: Int? = null, fdLast4: String? = null, fdMaturityDate: String? = null, selectedFdCreationHeaderId: Int? = null, attachments: List<String> = emptyList()) {
+    fun addTransaction(date: String, time: String, accountId: Int, categoryId: Int?, amount: Double, note: String?, toAccountId: Int?, tags: String?, type: String, partyId: Int? = null, toPartyId: Int? = null, subName: String? = null, subFrequency: Int? = null, amountOriginal: Double? = null, currencyCode: String? = null, amountBase: Double? = null, updateId: Int? = null, isNegotiated: Boolean = false, negotiationAmountOriginal: Double? = null, merchantName: String? = null, isDiscretionary: Boolean = false, invoiceNumber: String? = null, dueDays: Int? = null, clearInvoiceIds: List<Int> = emptyList(), goalId: Int? = null, fdLast4: String? = null, fdMaturityDate: String? = null, selectedFdCreationHeaderId: Int? = null, attachments: List<String> = emptyList(), odometerValue: Double? = null, fuelPricePerLiter: Double? = null) {
         viewModelScope.launch { 
-            executeAddTransaction(date, time, accountId, categoryId, amount, note, toAccountId, tags, type, partyId, toPartyId, subName, subFrequency, amountOriginal, currencyCode, amountBase, updateId, isNegotiated, negotiationAmountOriginal, merchantName, isDiscretionary, invoiceNumber, dueDays, clearInvoiceIds, goalId, fdLast4, fdMaturityDate, selectedFdCreationHeaderId, attachments)
+            executeAddTransaction(date, time, accountId, categoryId, amount, note, toAccountId, tags, type, partyId, toPartyId, subName, subFrequency, amountOriginal, currencyCode, amountBase, updateId, isNegotiated, negotiationAmountOriginal, merchantName, isDiscretionary, invoiceNumber, dueDays, clearInvoiceIds, goalId, fdLast4, fdMaturityDate, selectedFdCreationHeaderId, attachments, odometerValue, fuelPricePerLiter)
             triggerRefresh()
             triggerSyncOnNewRecord()
         }
@@ -1684,13 +1795,13 @@ class ExpenseViewModel @Inject constructor(
                 transferTxnId = c.clearance.transferTransactionId,
                 transferTxnNumber = c.otherTxnNumber,
                 transferDate = c.otherDate,
-                amountApplied = c.clearance.amountClearedMinorUnits ?: (c.clearance.amountCleared * 100).toLong(),
+                amountApplied = c.clearance.amountClearedMinorUnits ?: kotlin.math.round(c.clearance.amountCleared * 100.0).toLong(),
                 otherAccountName = if (c.accountName == invDetail.accountName) c.toAccountName else c.accountName
             )
         }
         
         val totalCleared = transfers.sumOf { it.amountApplied }
-        val invoiceAmount = invDetail.transaction.amountMinorUnits ?: (invDetail.transaction.amount * 100).toLong()
+        val invoiceAmount = invDetail.transaction.amountMinorUnits ?: kotlin.math.round(invDetail.transaction.amount * 100.0).toLong()
         
         return InvoiceCrossReference(
             invoiceId = invoiceId,
@@ -1834,28 +1945,19 @@ class ExpenseViewModel @Inject constructor(
             val minor = minorHeads.find { it.id == acc.minorHeadId }
             if (minor?.majorHeadId == 8) {
                 val daysPost = acc.paymentDueDate?.toIntOrNull() ?: return@forEach
-                val endDay = acc.billingCycleEnd?.toIntOrNull() ?: return@forEach
-                val startDay = acc.billingCycleStart?.toIntOrNull() ?: return@forEach
+                val endDay = acc.billingCycleEnd?.toIntOrNull()
+                val startDay = acc.billingCycleStart?.toIntOrNull()
                 
-                var cycleEnd = try {
-                    val lastDay = today.lengthOfMonth()
-                    LocalDate.of(today.year, today.monthValue, endDay.coerceAtMost(lastDay))
-                } catch (e: Exception) { return@forEach }
+                val cycleInfo = calculateCcCycle(today, startDay, endDay, daysPost)
+                val cycleEnd = cycleInfo.lastCycleEnd
+                val dueDate = cycleInfo.nextDueDate
+                val cycleStart = cycleInfo.lastCycleStart
 
-                if (cycleEnd.isAfter(today)) cycleEnd = cycleEnd.minusMonths(1)
-
-                val dueDate = cycleEnd.plusDays(daysPost.toLong())
                 val daysUntil = ChronoUnit.DAYS.between(today, dueDate)
                 
                 if (daysUntil in -5L..3L) {
                     val k = "${acc.id}_${dueDate.format(DateTimeFormatter.ofPattern("yyyy-MM"))}"
                     if (!dismissedCcAlertIds.contains(k)) {
-                        var cycleStart = try {
-                            var s = cycleEnd.withDayOfMonth(startDay.coerceAtMost(cycleEnd.lengthOfMonth()))
-                            if (s.isAfter(cycleEnd) || s.isEqual(cycleEnd)) s = s.minusMonths(1)
-                            s
-                        } catch (e: Exception) { cycleEnd.minusMonths(1) }
-
                         val startStr = cycleStart.format(DateTimeFormatter.ISO_DATE)
                         val endStr = cycleEnd.format(DateTimeFormatter.ISO_DATE)
                         
@@ -2165,6 +2267,7 @@ class ExpenseViewModel @Inject constructor(
     }
     fun authorizePairing(p: String) = serverManager.authorizePairing(p)
     fun disconnectClient(i: String) = serverManager.disconnectClient(i)
+    fun clearServerLogs() = serverManager.clearLogs()
     fun toggleServer(o: Boolean) = if(o) serverManager.startServer(httpPort = serverPort, httpsPort = if (serverPort == 8080) 8443 else serverPort + 1) else serverManager.stopServer()
     suspend fun exportConfigsJson(): String {
         try {
@@ -2611,6 +2714,142 @@ class ExpenseViewModel @Inject constructor(
                     }
                 }
             }
+        }
+    }
+
+    // Vehicles Tracker
+    val vehicles: StateFlow<List<Vehicle>> = repository.getVehicles().stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList()
+    )
+
+    fun createCategoryAndReturnId(name: String, type: String = "expense", icon: String = "⛽", onCreated: (Int) -> Unit) {
+        viewModelScope.launch {
+            val existing = repository.getAllCategories().first().find { it.name.equals(name, true) && it.type.equals(type, true) }
+            if (existing != null) {
+                onCreated(existing.id)
+            } else {
+                val cat = Category(name = name, type = type, icon = icon)
+                repository.upsertCategory(cat)
+                val newCat = repository.getAllCategories().first().find { it.name.equals(name, true) && it.type.equals(type, true) }
+                if (newCat != null) onCreated(newCat.id)
+            }
+        }
+    }
+
+    fun upsertVehicle(vehicle: Vehicle) {
+        viewModelScope.launch {
+            repository.upsertVehicle(vehicle)
+        }
+    }
+
+    fun deleteVehicle(id: Int) {
+        viewModelScope.launch {
+            repository.deleteVehicle(id)
+        }
+    }
+
+    fun getMaintenanceActivitiesForVehicle(vehicleId: Int): Flow<List<VehicleMaintenanceActivity>> {
+        return repository.getMaintenanceActivitiesForVehicle(vehicleId)
+    }
+
+    fun upsertMaintenanceActivity(activity: VehicleMaintenanceActivity, linkedTxnNumbers: List<String>) {
+        viewModelScope.launch {
+            val id = repository.upsertMaintenanceActivity(activity)
+            val actId = if (activity.id == 0) id.toInt() else activity.id
+            repository.deleteMaintenanceTransactions(actId)
+            if (linkedTxnNumbers.isNotEmpty()) {
+                repository.insertMaintenanceTransactions(linkedTxnNumbers.map { VehicleMaintenanceTransaction(actId, it) })
+            }
+            if (activity.isDirectlyUsageRelated && activity.trackingType == "VEHICLE_RUN" && activity.currentOdometerAtMaintenance != null) {
+                updateVehicleOdometer(activity.vehicleId, activity.currentOdometerAtMaintenance)
+            }
+        }
+    }
+
+    fun deleteMaintenanceActivity(id: Int) {
+        viewModelScope.launch {
+            repository.deleteMaintenanceActivity(id)
+            repository.deleteMaintenanceTransactions(id)
+        }
+    }
+
+    suspend fun getMaintenanceTransactions(maintenanceId: Int): List<VehicleMaintenanceTransaction> {
+        return repository.getMaintenanceTransactions(maintenanceId)
+    }
+
+    fun updateVehicleOdometer(vehicleId: Int, newOdometer: Double) {
+        viewModelScope.launch {
+            val v = repository.getVehicleById(vehicleId) ?: return@launch
+            val effMileage = if (v.mileage > 0) v.mileage else v.estimatedMileage
+            val deltaKm = if (v.currentOdometer > 0.0 && newOdometer > v.currentOdometer) newOdometer - v.currentOdometer else 0.0
+            val fuelConsumed = if (effMileage > 0.0) deltaKm / effMileage else 0.0
+            val newFuelLeft = maxOf(0.0, v.fuelLeft - fuelConsumed)
+            val newRunCap = newFuelLeft * effMileage
+            val newCurrentOdo = maxOf(v.currentOdometer, newOdometer)
+
+            repository.upsertVehicle(
+                v.copy(
+                    currentOdometer = newCurrentOdo,
+                    fuelLeft = newFuelLeft,
+                    estimatedRunCapability = newRunCap,
+                    editedAt = System.currentTimeMillis()
+                )
+            )
+            triggerRefresh()
+        }
+    }
+
+    fun updateVehicleFuelData(vehicleId: Int, fuelLeft: Double, lastRefuelOdometer: Double, estimatedRunCapability: Double, mileage: Double) {
+        viewModelScope.launch {
+            val v = repository.getVehicleById(vehicleId) ?: return@launch
+            repository.upsertVehicle(
+                v.copy(
+                    fuelLeft = fuelLeft,
+                    lastRefuelOdometer = lastRefuelOdometer,
+                    estimatedRunCapability = estimatedRunCapability,
+                    mileage = mileage,
+                    editedAt = System.currentTimeMillis()
+                )
+            )
+            triggerRefresh()
+        }
+    }
+
+    fun processFuelRefuelForCategory(categoryId: Int, txnAmount: Double, currentOdometer: Double?, fuelPricePerLiter: Double) {
+        if (fuelPricePerLiter <= 0.0 || txnAmount <= 0.0) return
+        viewModelScope.launch {
+            val vList = repository.getVehicles().first()
+            if (vList.isEmpty()) return@launch
+
+            var matchingVehicle = vList.find { it.fuelCategoryId == categoryId }
+            if (matchingVehicle == null) {
+                matchingVehicle = vList.first().copy(fuelCategoryId = categoryId)
+            }
+
+            val refuelQty = txnAmount / fuelPricePerLiter
+            val effectiveOdo = if (currentOdometer != null && currentOdometer > 0) currentOdometer else matchingVehicle.currentOdometer
+            val effMileage = if (matchingVehicle.mileage > 0) matchingVehicle.mileage else matchingVehicle.estimatedMileage
+            val deltaKm = if (matchingVehicle.currentOdometer > 0.0 && effectiveOdo > matchingVehicle.currentOdometer) effectiveOdo - matchingVehicle.currentOdometer else 0.0
+            val fuelConsumed = if (effMileage > 0.0) deltaKm / effMileage else 0.0
+
+            val newFuelLeft = maxOf(0.0, matchingVehicle.fuelLeft - fuelConsumed + refuelQty)
+            val newLastRefuel = if (effectiveOdo > 0) effectiveOdo else matchingVehicle.lastRefuelOdometer
+            val newCurrentOdo = maxOf(matchingVehicle.currentOdometer, effectiveOdo)
+            val newRunCap = newFuelLeft * effMileage
+
+            repository.upsertVehicle(
+                matchingVehicle.copy(
+                    fuelCategoryId = categoryId,
+                    currentOdometer = newCurrentOdo,
+                    fuelLeft = newFuelLeft,
+                    lastRefuelOdometer = newLastRefuel,
+                    estimatedRunCapability = newRunCap,
+                    editedAt = System.currentTimeMillis()
+                )
+            )
+            triggerRefresh()
         }
     }
 

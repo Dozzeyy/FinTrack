@@ -168,6 +168,7 @@ interface ExpenseDao {
     suspend fun deleteTemplateHeader(id: Int)
 
     // Legacy Transactions
+    @SuppressWarnings(RoomWarnings.QUERY_MISMATCH)
     @Query("""
         SELECT h.id as id, h.date, h.time, l.accountId, l.toAccountId, l.categoryId, 
                l.amount, l.amountMinorUnits, h.note, h.transactionNumber, h.partyId, h.toPartyId,
@@ -175,7 +176,7 @@ interface ExpenseDao {
                l.currencyCode, l.amountBase, l.amountBaseMinorUnits, h.editedAt,
                l.isNegotiated, l.negotiationAmountOriginal, l.negotiationAmountOriginalMinorUnits,
                h.merchantName, l.isDiscretionary, h.invoiceNumber, h.dueDays,
-               l.isReconciled, l.reconciliationStatus,
+               l.isReconciled, l.reconciliationStatus, l.odometerValue, l.fuelPricePerLiter,
                c.name as categoryName, c.type as categoryType, c.icon as categoryIcon, 
                a.name as accountName, a.icon as accountIcon, 
                a2.name as toAccountName, a2.icon as toAccountIcon, 
@@ -199,7 +200,7 @@ interface ExpenseDao {
                l.currencyCode, l.amountBase, l.amountBaseMinorUnits, h.editedAt,
                l.isNegotiated, l.negotiationAmountOriginal, l.negotiationAmountOriginalMinorUnits,
                h.merchantName, l.isDiscretionary, h.invoiceNumber, h.dueDays,
-               l.isReconciled, l.reconciliationStatus,
+               l.isReconciled, l.reconciliationStatus, l.odometerValue, l.fuelPricePerLiter,
                c.name as categoryName, c.type as categoryType, c.icon as categoryIcon, 
                a.name as accountName, a.icon as accountIcon, 
                a2.name as toAccountName, a2.icon as toAccountIcon, 
@@ -215,6 +216,7 @@ interface ExpenseDao {
         WHERE h.date BETWEEN :startDate AND :endDate
         ORDER BY h.date DESC, h.time DESC
     """)
+    @SuppressWarnings(RoomWarnings.QUERY_MISMATCH)
     fun getTransactionsByDateRange(startDate: String, endDate: String): Flow<List<TransactionWithDetails>>
 
     @Query("""
@@ -241,6 +243,7 @@ interface ExpenseDao {
         AND h.date BETWEEN :startDate AND :endDate
         ORDER BY h.date DESC, h.time DESC
     """)
+    @SuppressWarnings(RoomWarnings.QUERY_MISMATCH)
     fun getAccountTransactionsByDateRange(accountId: Int, startDate: String, endDate: String): Flow<List<TransactionWithDetails>>
 
     @Query("""
@@ -582,7 +585,7 @@ interface ExpenseDao {
                l.currencyCode, l.amountBase, l.amountBaseMinorUnits, h.editedAt,
                l.isNegotiated, l.negotiationAmountOriginal, l.negotiationAmountOriginalMinorUnits,
                h.merchantName, l.isDiscretionary, h.invoiceNumber, h.dueDays,
-               l.isReconciled, l.reconciliationStatus,
+               l.isReconciled, l.reconciliationStatus, l.odometerValue, l.fuelPricePerLiter,
                c.name as categoryName, c.type as categoryType, c.icon as categoryIcon, 
                a.name as accountName, a.icon as accountIcon, 
                a2.name as toAccountName, a2.icon as toAccountIcon, 
@@ -598,6 +601,7 @@ interface ExpenseDao {
         WHERE h.id = :id
         LIMIT 1
     """)
+    @SuppressWarnings(RoomWarnings.QUERY_MISMATCH)
     suspend fun getTransactionWithDetails(id: Int): TransactionWithDetails?
 
     // Goals
@@ -610,10 +614,25 @@ interface ExpenseDao {
     @Delete
     suspend fun deleteGoal(goal: Goal)
 
+    @Query("DELETE FROM goal_account_allocations WHERE goalId = :goalId")
+    suspend fun deleteAllocationsByGoal(goalId: Int)
+
+    @Query("DELETE FROM goal_rules WHERE goalId = :goalId")
+    suspend fun deleteGoalRulesByGoal(goalId: Int)
+
+    @Query("DELETE FROM goal_transactions WHERE goalId = :goalId")
+    suspend fun deleteGoalTransactionsByGoal(goalId: Int)
+
+    @Query("DELETE FROM goal_allocation_history WHERE goalId = :goalId")
+    suspend fun deleteGoalAllocationHistoryByGoal(goalId: Int)
+
+    @Query("DELETE FROM goal_account_allocations WHERE goalId NOT IN (SELECT id FROM goals WHERE isDeleted = 0)")
+    suspend fun purgeOrphanedGoalAllocations()
+
     @Query("SELECT * FROM goal_account_allocations WHERE goalId = :goalId")
     fun getAllocationsForGoal(goalId: Int): Flow<List<GoalAccountAllocation>>
 
-    @Query("SELECT * FROM goal_account_allocations")
+    @Query("SELECT a.* FROM goal_account_allocations a JOIN goals g ON a.goalId = g.id WHERE g.isDeleted = 0")
     fun getAllAllocations(): Flow<List<GoalAccountAllocation>>
 
     @Query("SELECT * FROM goal_account_allocations WHERE goalId = :goalId AND accountId = :accountId")
@@ -637,6 +656,7 @@ interface ExpenseDao {
     @Upsert
     suspend fun insertGoalTransaction(gt: GoalTransaction)
 
+    @SuppressWarnings(RoomWarnings.QUERY_MISMATCH)
     @Query("""
         SELECT h.id as id, h.date, h.time, l.accountId, l.toAccountId, l.categoryId, 
                l.amount, l.amountMinorUnits, h.note, h.transactionNumber, h.partyId, h.toPartyId,
@@ -680,6 +700,42 @@ interface ExpenseDao {
 
     @Query("SELECT * FROM fd_clearances")
     fun getAllFdClearances(): Flow<List<FdClearance>>
+
+    // Vehicles
+    @Query("SELECT * FROM vehicles WHERE isDeleted = 0 ORDER BY regExpiryDate ASC")
+    fun getVehicles(): Flow<List<Vehicle>>
+
+    @Query("SELECT * FROM vehicles WHERE id = :id AND isDeleted = 0")
+    suspend fun getVehicleById(id: Int): Vehicle?
+
+    @Upsert
+    suspend fun upsertVehicle(vehicle: Vehicle): Long
+
+    @Query("UPDATE vehicles SET isDeleted = 1, editedAt = :editedAt WHERE id = :id")
+    suspend fun deleteVehicle(id: Int, editedAt: Long = System.currentTimeMillis())
+
+    // Vehicle Maintenance Activities
+    @Query("SELECT * FROM vehicle_maintenance_activities WHERE vehicleId = :vehicleId AND isDeleted = 0 ORDER BY dateTime DESC, id DESC")
+    fun getMaintenanceActivitiesForVehicle(vehicleId: Int): Flow<List<VehicleMaintenanceActivity>>
+
+    @Query("SELECT * FROM vehicle_maintenance_activities WHERE id = :id AND isDeleted = 0")
+    suspend fun getMaintenanceActivityById(id: Int): VehicleMaintenanceActivity?
+
+    @Upsert
+    suspend fun upsertMaintenanceActivity(activity: VehicleMaintenanceActivity): Long
+
+    @Query("UPDATE vehicle_maintenance_activities SET isDeleted = 1, editedAt = :editedAt WHERE id = :id")
+    suspend fun deleteMaintenanceActivity(id: Int, editedAt: Long = System.currentTimeMillis())
+
+    // Vehicle Maintenance Transactions
+    @Query("SELECT * FROM vehicle_maintenance_transactions WHERE maintenanceId = :maintenanceId")
+    suspend fun getMaintenanceTransactions(maintenanceId: Int): List<VehicleMaintenanceTransaction>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertMaintenanceTransactions(txns: List<VehicleMaintenanceTransaction>)
+
+    @Query("DELETE FROM vehicle_maintenance_transactions WHERE maintenanceId = :maintenanceId")
+    suspend fun deleteMaintenanceTransactions(maintenanceId: Int)
 }
 
 data class TransactionWithLinesAndDetails(

@@ -41,7 +41,7 @@ fun TemplatesScreen(
     onNavigate: (String, Bundle?) -> Unit,
     onBack: () -> Unit
 ) {
-    var activeTab by remember { mutableStateOf(0) } // 0: Manage, 1: Customize
+    var activeTab by remember { mutableStateOf(0) } 
 
     Scaffold(
         topBar = {

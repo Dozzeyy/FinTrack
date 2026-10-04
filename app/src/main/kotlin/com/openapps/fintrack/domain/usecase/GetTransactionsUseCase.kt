@@ -60,7 +60,9 @@ class GetTransactionsUseCase @Inject constructor(
                             invoiceNumber = t.header.invoiceNumber,
                             dueDays = t.header.dueDays,
                             isReconciled = l.line.isReconciled,
-                            reconciliationStatus = l.line.reconciliationStatus
+                            reconciliationStatus = l.line.reconciliationStatus,
+                            odometerValue = l.line.odometerValue,
+                            fuelPricePerLiter = l.line.fuelPricePerLiter
                         ),
                         categoryName = l.category?.name,
                         categoryType = l.category?.type,

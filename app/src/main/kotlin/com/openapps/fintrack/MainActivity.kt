@@ -98,8 +98,9 @@ class MainActivity : AppCompatActivity() {
             val progress by decryptionProgress
             val themeToUse = viewModel.currentTheme
             val primaryColor = viewModel.currentPrimaryColor
+            val surfaceColor = viewModel.currentSurfaceColor
 
-            FinTrackTheme(theme = themeToUse, primaryColor = primaryColor) {
+            FinTrackTheme(theme = themeToUse, primaryColor = primaryColor, surfaceColor = surfaceColor) {
                 val disableScreenshots = viewModel.disableScreenshots
                 LaunchedEffect(disableScreenshots) {
                     if (disableScreenshots) {
@@ -521,6 +522,7 @@ fun FinTrackApp(
             }
             composable("tags_main") {
                 TagsMainScreen(
+                    viewModel = viewModel,
                     onNavigate = { navController.navigate(it) },
                     onBack = { navController.popBackStack() }
                 )
@@ -614,11 +616,17 @@ fun FinTrackApp(
             composable("goals") {
                 GoalsScreen(viewModel = viewModel, onBack = { navController.popBackStack() }, onNavigate = { navController.navigate(it) })
             }
+            composable("calculators") {
+                CalculatorsScreen(viewModel = viewModel, onNavigate = { navController.navigate(it) })
+            }
             composable("quick_entry") {
                 QuickEntryScreen(
                     viewModel = viewModel,
                     onExit = { (context as MainActivity).finish() }
                 )
+            }
+            composable("vehicles") {
+                VehiclesScreen(viewModel = viewModel, onNavigate = { navController.navigate(it) }, onOpenDrawer = { navController.popBackStack() })
             }
         }
         

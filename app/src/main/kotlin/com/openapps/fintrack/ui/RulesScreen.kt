@@ -81,7 +81,10 @@ fun RulesScreen(viewModel: ExpenseViewModel, onBack: () -> Unit) {
 
 @Composable
 fun RuleItem(rule: Rule, viewModel: ExpenseViewModel) {
-    Card(modifier = Modifier.fillMaxWidth().padding(8.dp)) {
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(8.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+    ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text(rule.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)

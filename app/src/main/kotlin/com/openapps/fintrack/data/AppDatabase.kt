@@ -32,7 +32,7 @@ import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.time.LocalDate
 
-@Database(entities = [Account::class, Category::class, Tag::class, Budget::class, TransactionLegacy::class, TemplateLegacy::class, Party::class, MajorHead::class, MinorHead::class, SubscriptionStatus::class, Note::class, ExchangeRate::class, Loan::class, LoanRepayment::class, Subscription::class, Notebook::class, Rule::class, InvoiceClearance::class, TransactionHeader::class, TransactionLine::class, TransactionTag::class, BudgetCategory::class, BudgetAccount::class, TemplateHeader::class, TemplateLine::class, TemplateTag::class, SmsLog::class, SmsTransactionDraft::class, Goal::class, GoalAccountAllocation::class, GoalRule::class, GoalTransaction::class, GoalAllocationHistory::class, FdClearance::class], version = 58, exportSchema = false)
+@Database(entities = [Account::class, Category::class, Tag::class, Budget::class, TransactionLegacy::class, TemplateLegacy::class, Party::class, MajorHead::class, MinorHead::class, SubscriptionStatus::class, Note::class, ExchangeRate::class, Loan::class, LoanRepayment::class, Subscription::class, Notebook::class, Rule::class, InvoiceClearance::class, TransactionHeader::class, TransactionLine::class, TransactionTag::class, BudgetCategory::class, BudgetAccount::class, TemplateHeader::class, TemplateLine::class, TemplateTag::class, SmsLog::class, SmsTransactionDraft::class, Goal::class, GoalAccountAllocation::class, GoalRule::class, GoalTransaction::class, GoalAllocationHistory::class, FdClearance::class, Vehicle::class, VehicleMaintenanceActivity::class, VehicleMaintenanceTransaction::class], version = 62, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun expenseDao(): ExpenseDao
 
@@ -62,8 +62,7 @@ abstract class AppDatabase : RoomDatabase() {
     companion object {
         private const val DB_NAME = "expenses_database"
         
-        @Volatile
-        private var INSTANCE: AppDatabase? = null
+        private val INSTANCES = java.util.concurrent.ConcurrentHashMap<String, AppDatabase>()
         
         val databaseMutex = Mutex()
 
@@ -1016,49 +1015,161 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
-        fun getDatabase(context: Context, scope: CoroutineScope): AppDatabase {
-            val dbFile = context.getDatabasePath(DB_NAME)
-            
-            val legacyFiles = listOf("expensesrepository", "expenses_database.ftd", "expensesrepository.ftd")
-            for (name in legacyFiles) {
-                val legacyFile = context.getDatabasePath(name)
-                if (legacyFile.exists() && EncryptionService.isValidSQLite(legacyFile) && (!dbFile.exists() || dbFile.length() < 1024)) {
-                    Log.w("AppDatabase", "Found valid legacy data file '$name'. Migrating to '$DB_NAME'...")
-                    try {
-                        if (dbFile.exists()) dbFile.delete()
-                        legacyFile.renameTo(dbFile)
-                        File(legacyFile.path + "-shm").renameTo(File(dbFile.path + "-shm"))
-                        File(legacyFile.path + "-wal").renameTo(File(dbFile.path + "-wal"))
-                        File(legacyFile.path + ".xpt").renameTo(File(dbFile.path + ".xpt"))
-                        break
-                    } catch (e: Exception) {
-                        Log.e("AppDatabase", "Failed to migrate legacy file $name", e)
-                    }
-                }
+        val MIGRATION_58_59 = object : Migration(58, 59) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_minor_heads_majorHeadId` ON `minor_heads` (`majorHeadId`)")
+                
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_budget_categories_categoryId` ON `budget_categories` (`categoryId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_budget_accounts_accountId` ON `budget_accounts` (`accountId`)")
+                
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_template_lines_headerId` ON `template_lines` (`headerId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_template_tags_tagId` ON `template_tags` (`tagId`)")
+                
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_transaction_lines_headerId` ON `transaction_lines` (`headerId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_transaction_lines_accountId` ON `transaction_lines` (`accountId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_transaction_lines_categoryId` ON `transaction_lines` (`categoryId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_transaction_tags_tagId` ON `transaction_tags` (`tagId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_accountId` ON `transactions` (`accountId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_categoryId` ON `transactions` (`categoryId`)")
+                
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_invoice_clearances_transferTransactionId` ON `invoice_clearances` (`transferTransactionId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_invoice_clearances_invoiceTransactionId` ON `invoice_clearances` (`invoiceTransactionId`)")
             }
+        }
 
-            val encryptedFile = File(dbFile.path + ".xpt")
-            if (encryptedFile.exists() && (!dbFile.exists() || dbFile.length() < 1024)) {
-                Log.w("AppDatabase", "Database is currently encrypted at rest (.xpt exists). Awaiting user decryption.")
-            } else if (dbFile.exists() && !EncryptionService.isValidSQLite(dbFile)) {
-                Log.e("AppDatabase", "Database file on disk is corrupted or invalid SQLite. Deleting to allow clean creation...")
+        val MIGRATION_59_60 = object : Migration(59, 60) {
+            override fun migrate(db: SupportSQLiteDatabase) {
                 try {
-                    dbFile.delete()
-                    File(dbFile.path + "-shm").delete()
-                    File(dbFile.path + "-wal").delete()
-                    File(dbFile.path + "-journal").delete()
+                    val cursor = db.query("PRAGMA table_info(loan_repayments)")
+                    var hasNotes = false
+                    val nameIndex = cursor.getColumnIndex("name")
+                    while (cursor.moveToNext()) {
+                        if (nameIndex != -1 && cursor.getString(nameIndex) == "notes") {
+                            hasNotes = true
+                            break
+                        }
+                    }
+                    cursor.close()
+                    if (!hasNotes) {
+                        db.execSQL("ALTER TABLE `loan_repayments` ADD COLUMN `notes` TEXT")
+                    }
                 } catch (e: Exception) {
-                    Log.e("AppDatabase", "Failed to delete corrupted db file", e)
+                    Log.e("AppDatabase", "Error migrating 59-60", e)
                 }
             }
+        }
 
-            return INSTANCE ?: synchronized(this) {
-                INSTANCE ?: let {
-                    val instance = Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, DB_NAME)
+        val MIGRATION_60_61 = object : Migration(60, 61) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `vehicles` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `estimatedMileage` REAL NOT NULL DEFAULT 0.0,
+                        `regDate` TEXT NOT NULL,
+                        `regExpiryDate` TEXT NOT NULL,
+                        `regCertNo` TEXT,
+                        `chassisNo` TEXT,
+                        `engineNo` TEXT,
+                        `fuelCategoryId` INTEGER,
+                        `currentOdometer` REAL NOT NULL DEFAULT 0.0,
+                        `fuelLeft` REAL NOT NULL DEFAULT 0.0,
+                        `lastRefuelOdometer` REAL NOT NULL DEFAULT 0.0,
+                        `estimatedRunCapability` REAL NOT NULL DEFAULT 0.0,
+                        `mileage` REAL NOT NULL DEFAULT 0.0,
+                        `editedAt` INTEGER NOT NULL DEFAULT 0,
+                        `isDeleted` INTEGER NOT NULL DEFAULT 0
+                    )
+                """.trimIndent())
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `vehicle_maintenance_activities` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `vehicleId` INTEGER NOT NULL,
+                        `activityName` TEXT NOT NULL,
+                        `dateTime` TEXT NOT NULL,
+                        `isDirectlyUsageRelated` INTEGER NOT NULL DEFAULT 1,
+                        `trackingType` TEXT,
+                        `currentOdometerAtMaintenance` REAL,
+                        `workKms` REAL,
+                        `computedValidOdometer` REAL,
+                        `workMonths` INTEGER,
+                        `computedValidDate` TEXT,
+                        `editedAt` INTEGER NOT NULL DEFAULT 0,
+                        `isDeleted` INTEGER NOT NULL DEFAULT 0,
+                        FOREIGN KEY(`vehicleId`) REFERENCES `vehicles`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_vehicle_maintenance_activities_vehicleId` ON `vehicle_maintenance_activities` (`vehicleId`)")
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `vehicle_maintenance_transactions` (
+                        `maintenanceId` INTEGER NOT NULL,
+                        `transactionNumber` TEXT NOT NULL,
+                        PRIMARY KEY(`maintenanceId`, `transactionNumber`),
+                        FOREIGN KEY(`maintenanceId`) REFERENCES `vehicle_maintenance_activities`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_vehicle_maintenance_transactions_transactionNumber` ON `vehicle_maintenance_transactions` (`transactionNumber`)")
+            }
+        }
+
+        val MIGRATION_61_62 = object : Migration(61, 62) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                try { db.execSQL("ALTER TABLE `transaction_lines` ADD COLUMN `odometerValue` REAL") } catch(e: Exception) {}
+                try { db.execSQL("ALTER TABLE `transaction_lines` ADD COLUMN `fuelPricePerLiter` REAL") } catch(e: Exception) {}
+                try { db.execSQL("ALTER TABLE `transactions` ADD COLUMN `odometerValue` REAL") } catch(e: Exception) {}
+                try { db.execSQL("ALTER TABLE `transactions` ADD COLUMN `fuelPricePerLiter` REAL") } catch(e: Exception) {}
+            }
+        }
+
+        fun getDatabase(context: Context, scope: CoroutineScope): AppDatabase {
+            val activeProfile = DbProfileManager.getActiveProfile()
+            val dbKey = activeProfile.id
+            val dbFileName = if (activeProfile.id == "default") DB_NAME else activeProfile.fileName
+
+            return INSTANCES[dbKey] ?: synchronized(this) {
+                INSTANCES[dbKey] ?: let {
+                    val dbFile = context.getDatabasePath(dbFileName)
+                    
+                    val legacyFiles = listOf("expensesrepository", "expenses_database.ftd", "expensesrepository.ftd")
+                    for (name in legacyFiles) {
+                        val legacyFile = context.getDatabasePath(name)
+                        if (legacyFile.exists() && EncryptionService.isValidSQLite(legacyFile) && (!dbFile.exists() || dbFile.length() < 1024)) {
+                            Log.w("AppDatabase", "Found valid legacy data file '$name'. Migrating to '$dbFileName'...")
+                            try {
+                                if (dbFile.exists()) dbFile.delete()
+                                legacyFile.renameTo(dbFile)
+                                File(legacyFile.path + "-shm").renameTo(File(dbFile.path + "-shm"))
+                                File(legacyFile.path + "-wal").renameTo(File(dbFile.path + "-wal"))
+                                File(legacyFile.path + ".xpt").renameTo(File(dbFile.path + ".xpt"))
+                                break
+                            } catch (e: Exception) {
+                                Log.e("AppDatabase", "Failed to migrate legacy file $name", e)
+                            }
+                        }
+                    }
+
+                    val encryptedFile = File(dbFile.path + ".xpt")
+                    if (encryptedFile.exists()) {
+                        Log.w("AppDatabase", "Database is currently encrypted at rest (.xpt exists). Awaiting user decryption.")
+                    } else if (dbFile.exists() && !EncryptionService.isValidSQLite(dbFile)) {
+                        Log.e("AppDatabase", "Database file on disk is corrupted or invalid SQLite. Deleting to allow clean creation...")
+                        try {
+                            dbFile.delete()
+                            File(dbFile.path + "-shm").delete()
+                            File(dbFile.path + "-wal").delete()
+                            File(dbFile.path + "-journal").delete()
+                        } catch (e: Exception) {
+                            Log.e("AppDatabase", "Failed to delete corrupted db file", e)
+                        }
+                    } else if (dbFile.exists()) {
+                        sanitizeDatabaseForRoom(dbFile)
+                    }
+
+                    val instance = Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, dbFileName)
                     .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_14_15_FTD, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30, MIGRATION_30_31, MIGRATION_31_32, MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35, MIGRATION_35_36, MIGRATION_36_37, MIGRATION_37_38, MIGRATION_38_39, MIGRATION_39_40, MIGRATION_40_41, MIGRATION_41_42, MIGRATION_42_43, MIGRATION_43_44, MIGRATION_44_45, MIGRATION_45_46, MIGRATION_46_47, MIGRATION_47_48, MIGRATION_48_49, MIGRATION_49_50, MIGRATION_50_51, MIGRATION_51_52, MIGRATION_52_53, MIGRATION_53_54, MIGRATION_54_55, MIGRATION_55_56, MIGRATION_56_57, MIGRATION_57_58)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_14_15_FTD, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22, MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26, MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30, MIGRATION_30_31, MIGRATION_31_32, MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35, MIGRATION_35_36, MIGRATION_36_37, MIGRATION_37_38, MIGRATION_38_39, MIGRATION_39_40, MIGRATION_40_41, MIGRATION_41_42, MIGRATION_42_43, MIGRATION_43_44, MIGRATION_44_45, MIGRATION_45_46, MIGRATION_46_47, MIGRATION_47_48, MIGRATION_48_49, MIGRATION_49_50, MIGRATION_50_51, MIGRATION_51_52, MIGRATION_52_53, MIGRATION_53_54, MIGRATION_54_55, MIGRATION_55_56, MIGRATION_56_57, MIGRATION_57_58, MIGRATION_58_59, MIGRATION_59_60, MIGRATION_60_61, MIGRATION_61_62)
                     .fallbackToDestructiveMigration()
-                    .fallbackToDestructiveMigrationOnDowngrade()
                     .addCallback(object : RoomDatabase.Callback() {
                         override fun onCreate(db: SupportSQLiteDatabase) {
                             super.onCreate(db)
@@ -1069,6 +1180,8 @@ abstract class AppDatabase : RoomDatabase() {
                                 if (db.isOpen) {
                                     repairLegacyData(db)
                                     populateDatabaseIfEmpty(db)
+                                    try { db.execSQL("DELETE FROM goal_account_allocations WHERE goalId NOT IN (SELECT id FROM goals WHERE isDeleted = 0)") } catch (e: Exception) {}
+                                    try { db.execSQL("DELETE FROM goal_rules WHERE goalId NOT IN (SELECT id FROM goals WHERE isDeleted = 0)") } catch (e: Exception) {}
                                 }
                             } catch (e: Exception) {
                                 Log.e("AppDatabase", "Error in onOpen callback", e)
@@ -1076,21 +1189,35 @@ abstract class AppDatabase : RoomDatabase() {
                         }
                     })
                     .build()
-                    INSTANCE = instance
+                    INSTANCES[dbKey] = instance
                     instance
                 }
             }
         }
 
-        fun closeDatabase() {
+        fun closeDatabase(profileId: String? = null) {
             synchronized(this) {
-                try {
-                    INSTANCE?.checkpoint()
-                    INSTANCE?.close()
-                } catch (e: Exception) {
-                    Log.e("AppDatabase", "Error during close", e)
+                if (profileId != null) {
+                    INSTANCES[profileId]?.let { db ->
+                        try {
+                            db.checkpoint()
+                            db.close()
+                        } catch (e: Exception) {
+                            Log.e("AppDatabase", "Error during close profile $profileId", e)
+                        }
+                    }
+                    INSTANCES.remove(profileId)
+                } else {
+                    INSTANCES.forEach { (id, db) ->
+                        try {
+                            db.checkpoint()
+                            db.close()
+                        } catch (e: Exception) {
+                            Log.e("AppDatabase", "Error during close $id", e)
+                        }
+                    }
+                    INSTANCES.clear()
                 }
-                INSTANCE = null
             }
         }
 
@@ -1171,13 +1298,41 @@ abstract class AppDatabase : RoomDatabase() {
                             "fdLast4" to "TEXT",
                             "fdMaturityDate" to "TEXT",
                             "reconciliationStatus" to "TEXT NOT NULL DEFAULT 'PENDING'",
-                            "tags" to "TEXT"
+                            "tags" to "TEXT",
+                            "odometerValue" to "REAL",
+                            "fuelPricePerLiter" to "REAL"
                         )
 
                         expectedLineCols.forEach { (colName, colType) ->
                             if (colName !in lineCols) {
                                 try {
                                     rawDb.execSQL("ALTER TABLE transaction_lines ADD COLUMN `$colName` $colType")
+                                } catch (e: Exception) {}
+                            }
+                        }
+                    }
+
+                    val legacyTxnCursor = rawDb.rawQuery("SELECT name FROM sqlite_master WHERE type='table' AND name='transactions'", null)
+                    val hasLegacyTxns = legacyTxnCursor.moveToFirst()
+                    legacyTxnCursor.close()
+
+                    if (hasLegacyTxns) {
+                        val colCursor = rawDb.rawQuery("PRAGMA table_info(transactions)", null)
+                        val txnCols = mutableSetOf<String>()
+                        while (colCursor.moveToNext()) {
+                            txnCols.add(colCursor.getString(colCursor.getColumnIndexOrThrow("name")))
+                        }
+                        colCursor.close()
+
+                        val expectedTxnCols = mapOf(
+                            "odometerValue" to "REAL",
+                            "fuelPricePerLiter" to "REAL"
+                        )
+
+                        expectedTxnCols.forEach { (colName, colType) ->
+                            if (colName !in txnCols) {
+                                try {
+                                    rawDb.execSQL("ALTER TABLE transactions ADD COLUMN `$colName` $colType")
                                 } catch (e: Exception) {}
                             }
                         }
@@ -1197,8 +1352,7 @@ abstract class AppDatabase : RoomDatabase() {
 
                         val expectedHeaderCols = mapOf(
                             "invoiceNumber" to "TEXT",
-                            "dueDays" to "INTEGER",
-                            "goalId" to "INTEGER"
+                            "dueDays" to "INTEGER"
                         )
 
                         expectedHeaderCols.forEach { (colName, colType) ->
@@ -1206,6 +1360,51 @@ abstract class AppDatabase : RoomDatabase() {
                                 try {
                                     rawDb.execSQL("ALTER TABLE transaction_headers ADD COLUMN `$colName` $colType")
                                 } catch (e: Exception) {}
+                            }
+                        }
+
+                        if ("goalId" in headerCols) {
+                            Log.w("SanitizeDB", "Removing extraneous 'goalId' column from transaction_headers...")
+                            try {
+                                rawDb.execSQL("ALTER TABLE transaction_headers DROP COLUMN `goalId`")
+                                Log.d("SanitizeDB", "Successfully dropped 'goalId' from transaction_headers")
+                            } catch (e: Exception) {
+                                Log.w("SanitizeDB", "DROP COLUMN failed, re-creating transaction_headers table...", e)
+                                rawDb.execSQL("PRAGMA foreign_keys=OFF;")
+                                rawDb.beginTransaction()
+                                try {
+                                    rawDb.execSQL("""
+                                        CREATE TABLE transaction_headers_fixed (
+                                            id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                                            transactionNumber TEXT NOT NULL,
+                                            date TEXT NOT NULL,
+                                            time TEXT NOT NULL,
+                                            note TEXT,
+                                            partyId INTEGER,
+                                            toPartyId INTEGER,
+                                            subName TEXT,
+                                            subFrequency INTEGER,
+                                            merchantName TEXT,
+                                            invoiceNumber TEXT,
+                                            dueDays INTEGER,
+                                            editedAt INTEGER NOT NULL,
+                                            isDeleted INTEGER NOT NULL
+                                        )
+                                    """)
+                                    rawDb.execSQL("""
+                                        INSERT INTO transaction_headers_fixed (
+                                            id, transactionNumber, date, time, note, partyId, toPartyId, subName, subFrequency, merchantName, invoiceNumber, dueDays, editedAt, isDeleted
+                                        ) SELECT 
+                                            id, transactionNumber, date, time, note, partyId, toPartyId, subName, subFrequency, merchantName, invoiceNumber, dueDays, editedAt, isDeleted
+                                        FROM transaction_headers
+                                    """)
+                                    rawDb.execSQL("DROP TABLE transaction_headers")
+                                    rawDb.execSQL("ALTER TABLE transaction_headers_fixed RENAME TO transaction_headers")
+                                    rawDb.setTransactionSuccessful()
+                                } finally {
+                                    rawDb.endTransaction()
+                                    rawDb.execSQL("PRAGMA foreign_keys=ON;")
+                                }
                             }
                         }
 
@@ -1350,14 +1549,93 @@ abstract class AppDatabase : RoomDatabase() {
                         }
                     }
 
-                    try {
-                        rawDb.execSQL("CREATE TABLE IF NOT EXISTS `room_master_table` (`id` INTEGER PRIMARY KEY, `identity_hash` TEXT)")
-                        rawDb.execSQL("INSERT OR REPLACE INTO `room_master_table` (`id`, `identity_hash`) VALUES (42, 'db65f80d004a68624a9b6c59286fb754')")
-                    } catch (e: Exception) {
-                        Log.e("SanitizeDB", "Error updating room_master_table identity hash", e)
+                    val lrCursor = rawDb.rawQuery("SELECT name FROM sqlite_master WHERE type='table' AND name='loan_repayments'", null)
+                    val hasLr = lrCursor.moveToFirst()
+                    lrCursor.close()
+
+                    if (hasLr) {
+                        val colCursor = rawDb.rawQuery("PRAGMA table_info(loan_repayments)", null)
+                        val lrCols = mutableSetOf<String>()
+                        while (colCursor.moveToNext()) {
+                            lrCols.add(colCursor.getString(colCursor.getColumnIndexOrThrow("name")))
+                        }
+                        colCursor.close()
+
+                        if ("notes" !in lrCols) {
+                            try {
+                                rawDb.execSQL("ALTER TABLE loan_repayments ADD COLUMN `notes` TEXT")
+                                Log.d("SanitizeDB", "Added missing column 'notes' to loan_repayments")
+                            } catch (e: Exception) {
+                                Log.e("SanitizeDB", "Error adding notes column to loan_repayments", e)
+                            }
+                        }
                     }
 
-                    rawDb.execSQL("PRAGMA user_version = 58;")
+                    try {
+                        rawDb.execSQL("""
+                            CREATE TABLE IF NOT EXISTS `vehicles` (
+                                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                                `name` TEXT NOT NULL,
+                                `estimatedMileage` REAL NOT NULL DEFAULT 0.0,
+                                `regDate` TEXT NOT NULL,
+                                `regExpiryDate` TEXT NOT NULL,
+                                `regCertNo` TEXT,
+                                `chassisNo` TEXT,
+                                `engineNo` TEXT,
+                                `fuelCategoryId` INTEGER,
+                                `currentOdometer` REAL NOT NULL DEFAULT 0.0,
+                                `fuelLeft` REAL NOT NULL DEFAULT 0.0,
+                                `lastRefuelOdometer` REAL NOT NULL DEFAULT 0.0,
+                                `estimatedRunCapability` REAL NOT NULL DEFAULT 0.0,
+                                `mileage` REAL NOT NULL DEFAULT 0.0,
+                                `editedAt` INTEGER NOT NULL DEFAULT 0,
+                                `isDeleted` INTEGER NOT NULL DEFAULT 0
+                            )
+                        """)
+                        rawDb.execSQL("""
+                            CREATE TABLE IF NOT EXISTS `vehicle_maintenance_activities` (
+                                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                                `vehicleId` INTEGER NOT NULL,
+                                `activityName` TEXT NOT NULL,
+                                `dateTime` TEXT NOT NULL,
+                                `isDirectlyUsageRelated` INTEGER NOT NULL DEFAULT 1,
+                                `trackingType` TEXT,
+                                `currentOdometerAtMaintenance` REAL,
+                                `workKms` REAL,
+                                `computedValidOdometer` REAL,
+                                `workMonths` INTEGER,
+                                `computedValidDate` TEXT,
+                                `editedAt` INTEGER NOT NULL DEFAULT 0,
+                                `isDeleted` INTEGER NOT NULL DEFAULT 0,
+                                FOREIGN KEY(`vehicleId`) REFERENCES `vehicles`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                            )
+                        """)
+                        rawDb.execSQL("CREATE INDEX IF NOT EXISTS `index_vehicle_maintenance_activities_vehicleId` ON `vehicle_maintenance_activities` (`vehicleId`)")
+                        rawDb.execSQL("""
+                            CREATE TABLE IF NOT EXISTS `vehicle_maintenance_transactions` (
+                                `maintenanceId` INTEGER NOT NULL,
+                                `transactionNumber` TEXT NOT NULL,
+                                PRIMARY KEY(`maintenanceId`, `transactionNumber`),
+                                FOREIGN KEY(`maintenanceId`) REFERENCES `vehicle_maintenance_activities`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                            )
+                        """)
+                        rawDb.execSQL("CREATE INDEX IF NOT EXISTS `index_vehicle_maintenance_transactions_transactionNumber` ON `vehicle_maintenance_transactions` (`transactionNumber`)")
+
+                        rawDb.execSQL("CREATE TABLE IF NOT EXISTS `room_master_table` (`id` INTEGER PRIMARY KEY, `identity_hash` TEXT)")
+                        rawDb.execSQL("INSERT OR REPLACE INTO `room_master_table` (`id`, `identity_hash`) VALUES (42, '1a21510b312455bbd72d7eefb41bf122')")
+                    } catch (e: Exception) {
+                        Log.e("SanitizeDB", "Error updating vehicle tables / room_master_table identity hash", e)
+                    }
+
+                    val verCursor = rawDb.rawQuery("PRAGMA user_version", null)
+                    var currVer = 0
+                    if (verCursor.moveToFirst()) {
+                        currVer = verCursor.getInt(0)
+                    }
+                    verCursor.close()
+                    if (currVer < 58) {
+                        rawDb.execSQL("PRAGMA user_version = 58;")
+                    }
                 } finally {
                     rawDb.close()
                 }

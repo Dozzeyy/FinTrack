@@ -22,17 +22,11 @@ import java.math.BigDecimal
 import java.math.RoundingMode
 import java.util.*
 
-/**
- * Represents a monetary amount in a specific currency using minor units (e.g., cents, paisa).
- * This avoids precision issues inherent in floating-point arithmetic.
- */
+
 data class Money(
     val minorUnits: Long,
     val currency: String = "INR"
 ) {
-    /**
-     * Returns the decimal value of the money (e.g., 12.50 for 1250 minor units).
-     */
     fun toDecimal(): Double {
         return minorUnits.toDouble() / 100.0
     }

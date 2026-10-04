@@ -54,6 +54,8 @@ import androidx.compose.ui.res.stringResource
 import com.openapps.fintrack.R
 import com.openapps.fintrack.data.AppDatabase
 import com.openapps.fintrack.data.BackupWorker
+import com.openapps.fintrack.data.DbProfile
+import com.openapps.fintrack.data.DbProfileManager
 import com.openapps.fintrack.data.EncryptedPrefsHelper
 import com.openapps.fintrack.data.EncryptionService
 import com.openapps.fintrack.data.SafeLogger
@@ -72,6 +74,13 @@ fun DatabaseScreen(viewModel: ExpenseViewModel, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val dbFile = context.getDatabasePath("expenses_database")
     val scrollState = rememberScrollState()
+
+    val activeProfileId by DbProfileManager.activeProfileId.collectAsState()
+    val activeProfile = remember(activeProfileId) { DbProfileManager.getActiveProfile() }
+
+    LaunchedEffect(activeProfileId) {
+        viewModel.reloadDatabaseLevelSettings()
+    }
     
     var showSchedule by remember { mutableStateOf(false) }
     var showRemoteEncryptPassDialog by remember { mutableStateOf(false) }
@@ -138,7 +147,8 @@ fun DatabaseScreen(viewModel: ExpenseViewModel, onBack: () -> Unit) {
 
         AlertDialog(
             onDismissRequest = { if (!isProcessing) showImportPasswordDialog = false },
-            title = { Text(stringResource(R.string.title_encrypted_backup_detected)) },
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = { Text(stringResource(R.string.title_encrypted_backup_detected), color = MaterialTheme.colorScheme.primary) },
             text = {
                 Column {
                     if (isProcessing) {
@@ -207,7 +217,8 @@ fun DatabaseScreen(viewModel: ExpenseViewModel, onBack: () -> Unit) {
         var pass by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showDisableE2EEDialog = false },
-            title = { Text(stringResource(R.string.title_verify_password)) },
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = { Text(stringResource(R.string.title_verify_password), color = MaterialTheme.colorScheme.primary) },
             text = {
                 Column {
                     Text(stringResource(R.string.msg_enter_master_pass_disable))
@@ -244,7 +255,8 @@ fun DatabaseScreen(viewModel: ExpenseViewModel, onBack: () -> Unit) {
     if (showRemoteSyncWarning) {
         AlertDialog(
             onDismissRequest = { showRemoteSyncWarning = false },
-            title = { Text(stringResource(R.string.title_privacy_warning)) },
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = { Text(stringResource(R.string.title_privacy_warning), color = MaterialTheme.colorScheme.primary) },
             text = { Text(stringResource(R.string.msg_privacy_warning_desc)) },
             confirmButton = {
                 TextButton(onClick = { 
@@ -298,7 +310,8 @@ fun DatabaseScreen(viewModel: ExpenseViewModel, onBack: () -> Unit) {
                 showBackupOptionsDialog = false 
                 viewModel.isPickingFile = false
             },
-            title = { Text(stringResource(R.string.title_backup_options)) },
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = { Text(stringResource(R.string.title_backup_options), color = MaterialTheme.colorScheme.primary) },
             text = { Text(if (viewModel.secureModeEnabled) stringResource(R.string.msg_ultra_secure_backup) else stringResource(R.string.msg_how_to_export)) },
             confirmButton = {
                 Button(onClick = { 
@@ -327,7 +340,8 @@ fun DatabaseScreen(viewModel: ExpenseViewModel, onBack: () -> Unit) {
                 showOpenDifferentDbConfirm = false 
                 viewModel.isPickingFile = false
             },
-            title = { Text(stringResource(R.string.title_replace_database)) },
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = { Text(stringResource(R.string.title_replace_database), color = MaterialTheme.colorScheme.primary) },
             text = { Text(stringResource(R.string.msg_replace_database_desc)) },
             confirmButton = {
                 Button(onClick = {
@@ -350,11 +364,12 @@ fun DatabaseScreen(viewModel: ExpenseViewModel, onBack: () -> Unit) {
     if (showDbInfoDialog) {
         AlertDialog(
             onDismissRequest = { showDbInfoDialog = false },
+            containerColor = MaterialTheme.colorScheme.surface,
             title = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Storage, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                     Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.title_database_info), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.title_database_info), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                 }
             },
             text = {
@@ -475,7 +490,7 @@ fun DatabaseScreen(viewModel: ExpenseViewModel, onBack: () -> Unit) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f))
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
             ) {
                 Column(
                     modifier = Modifier.padding(12.dp),
@@ -487,9 +502,9 @@ fun DatabaseScreen(viewModel: ExpenseViewModel, onBack: () -> Unit) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(stringResource(R.string.label_current_database), style = MaterialTheme.typography.labelSmall)
-                            Text(dbFile.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
-                            Text(dbFile.absolutePath, style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+                            Text("ACTIVE DATABASE PROFILE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                            Text(activeProfile.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
+                            Text(if (!activeProfile.originalPath.isNullOrBlank()) "Mapped Path: ${activeProfile.originalPath}" else "Local internal database (${dbFile.name})", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
                         }
 
                         OutlinedButton(
@@ -579,7 +594,8 @@ fun DatabaseScreen(viewModel: ExpenseViewModel, onBack: () -> Unit) {
             if (showDisableSecureModePasswordDialog) {
                 AlertDialog(
                     onDismissRequest = { showDisableSecureModePasswordDialog = false },
-                    title = { Text("Enter Master Password") },
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    title = { Text("Enter Master Password", color = MaterialTheme.colorScheme.primary) },
                     text = {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("Enter your Master Password to decrypt your database and turn off Ultra Secure Mode.", style = MaterialTheme.typography.bodyMedium)
@@ -628,7 +644,8 @@ fun DatabaseScreen(viewModel: ExpenseViewModel, onBack: () -> Unit) {
             if (showSecureModeE2EEPrompt) {
                 AlertDialog(
                     onDismissRequest = { showSecureModeE2EEPrompt = false },
-                    title = { Text(stringResource(R.string.title_e2ee_required)) },
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    title = { Text(stringResource(R.string.title_e2ee_required), color = MaterialTheme.colorScheme.primary) },
                     text = { Text(stringResource(R.string.msg_e2ee_required_desc)) },
                     confirmButton = {
                         Button(onClick = { showSecureModeE2EEPrompt = false }) { Text(stringResource(R.string.btn_ok)) }
@@ -667,7 +684,8 @@ fun DatabaseScreen(viewModel: ExpenseViewModel, onBack: () -> Unit) {
                 
                 AlertDialog(
                     onDismissRequest = { showRemoteEncryptPassDialog = false },
-                    title = { Text(stringResource(R.string.title_set_sync_password)) },
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    title = { Text(stringResource(R.string.title_set_sync_password), color = MaterialTheme.colorScheme.primary) },
                     text = {
                         Column {
                             Text(
@@ -944,7 +962,8 @@ fun ScheduleBackupDashboard(context: Context, viewModel: ExpenseViewModel, onDis
     if (showE2EEWarning) {
         AlertDialog(
             onDismissRequest = { showE2EEWarning = false },
-            title = { Text(stringResource(R.string.title_e2ee_required)) },
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = { Text(stringResource(R.string.title_e2ee_required), color = MaterialTheme.colorScheme.primary) },
             text = { Text(stringResource(R.string.msg_e2ee_required_scheduled)) },
             confirmButton = {
                 TextButton(onClick = { showE2EEWarning = false }) { Text(stringResource(R.string.btn_ok)) }
@@ -968,7 +987,8 @@ fun ScheduleBackupDashboard(context: Context, viewModel: ExpenseViewModel, onDis
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.title_set_backup_frequency)) },
+        containerColor = MaterialTheme.colorScheme.surface,
+        title = { Text(stringResource(R.string.title_set_backup_frequency), color = MaterialTheme.colorScheme.primary) },
         text = {
             Column {
                 Row(modifier = Modifier.fillMaxWidth()) {

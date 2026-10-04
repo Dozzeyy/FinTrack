@@ -39,6 +39,7 @@ class FinTrackApplication : Application(), Configuration.Provider {
     override fun onCreate() {
         super.onCreate()
         EncryptedPrefsHelper.init(this)
+        com.openapps.fintrack.data.DbProfileManager.init(this)
         
         val prefs = getSharedPreferences("app_settings", Context.MODE_PRIVATE)
         val lang = prefs.getString("app_language", "en") ?: "en"

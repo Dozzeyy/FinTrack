@@ -23,6 +23,7 @@ import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -127,6 +128,9 @@ class AddTransactionState(
     var accountError by mutableStateOf<String?>(null)
     var toAccountError by mutableStateOf<String?>(null)
     var categoryError by mutableStateOf<String?>(null)
+
+    var fuelCurrentOdometer by mutableStateOf("")
+    var fuelPricePerLiter by mutableStateOf("")
     
     val attachments = androidx.compose.runtime.mutableStateListOf<String>()
     var isNegotiated by mutableStateOf(false)
@@ -213,6 +217,8 @@ fun rememberAddTransactionState(
             } else if (txnDetail != null) {
                 invoiceNumber = txnDetail.transaction.invoiceNumber ?: ""
                 dueDays = txnDetail.transaction.dueDays?.toString() ?: ""
+                fuelCurrentOdometer = txnDetail.transaction.odometerValue?.toString() ?: ""
+                fuelPricePerLiter = txnDetail.transaction.fuelPricePerLiter?.toString() ?: ""
             }
         }
     }
@@ -223,6 +229,8 @@ fun rememberAddTransactionState(
             state.negotiationAmountOriginal = txnDetail.transaction.negotiationAmountOriginal?.toString() ?: ""
             state.merchantName = txnDetail.transaction.merchantName ?: ""
             state.isDiscretionary = txnDetail.transaction.isDiscretionary
+            state.fuelCurrentOdometer = txnDetail.transaction.odometerValue?.toString() ?: ""
+            state.fuelPricePerLiter = txnDetail.transaction.fuelPricePerLiter?.toString() ?: ""
         }
     }
 
@@ -236,6 +244,8 @@ fun rememberAddTransactionState(
         if (line != null) {
             if (!line.fdLast4.isNullOrBlank()) state.fdLast4 = line.fdLast4
             if (!line.fdMaturityDate.isNullOrBlank()) state.fdMaturityDate = line.fdMaturityDate
+            if (line.odometerValue != null) state.fuelCurrentOdometer = line.odometerValue.toString()
+            if (line.fuelPricePerLiter != null) state.fuelPricePerLiter = line.fuelPricePerLiter.toString()
             val clearances = viewModel.getFdClearancesForRedemption(headerDetailed!!.header.id)
             clearances.firstOrNull()?.let {
                 state.selectedFdCreationHeaderId = it.creationHeaderId
@@ -383,25 +393,6 @@ fun AddTransactionScreen(
             totalGoalAllocated > 0.0 &&
             enteredAmount > 0.0 &&
             remainingBalance < totalGoalAllocated
-
-    if (showSavedDialog) {
-        AlertDialog(
-            onDismissRequest = { 
-                showSavedDialog = false
-                onBack() 
-            },
-            title = { Text(stringResource(R.string.title_success)) },
-            text = { Text(stringResource(R.string.msg_saved_success)) },
-            confirmButton = {
-                Button(onClick = { 
-                    showSavedDialog = false
-                    onBack() 
-                }) {
-                    Text(stringResource(R.string.btn_ok))
-                }
-            }
-        )
-    }
 
     LaunchedEffect(state.subName, allTransactions) {
         if (state.subName.isNotEmpty() && state.isSubscription) {
@@ -976,7 +967,7 @@ fun AddTransactionScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        // Pending
+                    
                         val isPending = currentStatus.equals("PENDING", ignoreCase = true)
                         FilterChip(
                             selected = isPending,
@@ -994,7 +985,7 @@ fun AddTransactionScreen(
                             modifier = Modifier.weight(1f)
                         )
 
-                        // Verified (Reconciled)
+            
                         val isVerified = currentStatus.equals("VERIFIED", ignoreCase = true)
                         FilterChip(
                             selected = isVerified,
@@ -1017,7 +1008,6 @@ fun AddTransactionScreen(
                             modifier = Modifier.weight(1f)
                         )
 
-                        // Void
                         val isVoid = currentStatus.equals("VOID", ignoreCase = true)
                         FilterChip(
                             selected = isVoid,
@@ -1141,6 +1131,44 @@ fun AddTransactionScreen(
 
             AmountAndCurrencySection(state, viewModel, isActuallyReadOnly, hideCurrencyPicker = state.isMultiEntry)
 
+            val vehiclesList by viewModel.vehicles.collectAsState()
+            val isFuelCategorySelected = remember(state.type, state.selectedCategoryId, vehiclesList, state.fuelCurrentOdometer, state.fuelPricePerLiter) {
+                (state.type == "expense" && state.selectedCategoryId != null && vehiclesList.any { it.fuelCategoryId == state.selectedCategoryId }) ||
+                state.fuelCurrentOdometer.isNotBlank() || state.fuelPricePerLiter.isNotBlank()
+            }
+            if (isFuelCategorySelected) {
+                Card(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f))
+                ) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("⛽ Vehicle Fuel Details", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                        OutlinedTextField(
+                            value = state.fuelCurrentOdometer,
+                            onValueChange = { state.fuelCurrentOdometer = it },
+                            label = { Text("Current Odometer Value (KM)") },
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = !isActuallyReadOnly,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                        )
+                        OutlinedTextField(
+                            value = state.fuelPricePerLiter,
+                            onValueChange = { state.fuelPricePerLiter = it },
+                            label = { Text("Fuel Price Per Liter (₹)") },
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = !isActuallyReadOnly,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                        )
+                        val amtVal = state.amount.toDoubleOrNull() ?: 0.0
+                        val priceVal = state.fuelPricePerLiter.toDoubleOrNull() ?: 0.0
+                        if (amtVal > 0 && priceVal > 0) {
+                            val refuelQty = amtVal / priceVal
+                            Text("Refuel Quantity: ${String.format("%.2f", refuelQty)} Liters", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                }
+            }
+
             if (isGoalDiversion) {
                 Card(
                     modifier = Modifier
@@ -1197,6 +1225,29 @@ fun AddTransactionScreen(
                             if (!isActuallyReadOnly) {
                                 state.merchantName = it
                                 merchantExpanded = true
+                                val amt = evaluateExpression(state.amount).takeIf { a -> a > 0.0 }
+                                val text = it + " " + state.note
+                                if (state.selectedCategoryId == null) {
+                                    val predictedCategory = viewModel.predictCategory(text, amt)
+                                    if (predictedCategory != null) {
+                                        state.selectedCategoryId = predictedCategory
+                                    }
+                                }
+                                if (state.selectedAccountId == null) {
+                                    val predictedAccount = viewModel.predictAccount(text, amt)
+                                    if (predictedAccount != null) {
+                                        state.selectedAccountId = predictedAccount
+                                    }
+                                }
+                                val predictedAmt = viewModel.predictAmount(text)
+                                if (predictedAmt != null && (state.amount.isBlank() || evaluateExpression(state.amount) == 0.0)) {
+                                    val amtStr = if (predictedAmt % 1.0 == 0.0) predictedAmt.toLong().toString() else String.format(Locale.US, "%.2f", predictedAmt)
+                                    state.amount = amtStr
+                                    if (viewModel.enableMultiCurrency && state.type != "transfer") {
+                                        state.amountForeign = amtStr
+                                        state.isManualLocalAmount = false
+                                    }
+                                }
                             }
                         },
                         label = { Text(stringResource(R.string.label_merchant_name)) },
@@ -1217,6 +1268,29 @@ fun AddTransactionScreen(
                                     onClick = {
                                         state.merchantName = m
                                         merchantExpanded = false
+                                        val amt = evaluateExpression(state.amount).takeIf { a -> a > 0.0 }
+                                        val text = m + " " + state.note
+                                        if (state.selectedCategoryId == null) {
+                                            val predictedCategory = viewModel.predictCategory(text, amt)
+                                            if (predictedCategory != null) {
+                                                state.selectedCategoryId = predictedCategory
+                                            }
+                                        }
+                                        if (state.selectedAccountId == null) {
+                                            val predictedAccount = viewModel.predictAccount(text, amt)
+                                            if (predictedAccount != null) {
+                                                state.selectedAccountId = predictedAccount
+                                            }
+                                        }
+                                        val predictedAmt = viewModel.predictAmount(text)
+                                        if (predictedAmt != null && (state.amount.isBlank() || evaluateExpression(state.amount) == 0.0)) {
+                                            val amtStr = if (predictedAmt % 1.0 == 0.0) predictedAmt.toLong().toString() else String.format(Locale.US, "%.2f", predictedAmt)
+                                            state.amount = amtStr
+                                            if (viewModel.enableMultiCurrency && state.type != "transfer") {
+                                                state.amountForeign = amtStr
+                                                state.isManualLocalAmount = false
+                                            }
+                                        }
                                     }
                                 )
                             }
@@ -1257,7 +1331,34 @@ fun AddTransactionScreen(
             if (viewModel.templateFields.contains("note") || !isTemplateMode) {
                 OutlinedTextField(
                     value = state.note,
-                    onValueChange = { if (!isActuallyReadOnly) state.note = it },
+                    onValueChange = { 
+                        if (!isActuallyReadOnly) {
+                            state.note = it
+                            val amt = evaluateExpression(state.amount).takeIf { a -> a > 0.0 }
+                            val text = state.merchantName + " " + it
+                            if (state.selectedCategoryId == null) {
+                                val predictedCategory = viewModel.predictCategory(text, amt)
+                                if (predictedCategory != null) {
+                                    state.selectedCategoryId = predictedCategory
+                                }
+                            }
+                            if (state.selectedAccountId == null) {
+                                val predictedAccount = viewModel.predictAccount(text, amt)
+                                if (predictedAccount != null) {
+                                    state.selectedAccountId = predictedAccount
+                                }
+                            }
+                            val predictedAmt = viewModel.predictAmount(text)
+                            if (predictedAmt != null && (state.amount.isBlank() || evaluateExpression(state.amount) == 0.0)) {
+                                val amtStr = if (predictedAmt % 1.0 == 0.0) predictedAmt.toLong().toString() else String.format(Locale.US, "%.2f", predictedAmt)
+                                state.amount = amtStr
+                                if (viewModel.enableMultiCurrency && state.type != "transfer") {
+                                    state.amountForeign = amtStr
+                                    state.isManualLocalAmount = false
+                                }
+                            }
+                        } 
+                    },
                     label = { Text(stringResource(R.string.label_note)) },
                     readOnly = isActuallyReadOnly,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
@@ -1334,7 +1435,10 @@ fun AddTransactionScreen(
                     onShowNameDialog = { showNameDialog = true },
                     onShowTemplateSelection = { showTemplateSelection = true },
                     updateId = if (isLocalEditMode && !isDuplicateMode) txnDetail?.transaction?.id else null,
-                    onTransactionSaved = { showSavedDialog = true }
+                    onTransactionSaved = {
+                        Toast.makeText(context, context.getString(R.string.msg_saved_success), Toast.LENGTH_SHORT).show()
+                        onBack()
+                    }
                 )
             } else {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1409,20 +1513,20 @@ fun TransactionTypeRow(state: AddTransactionState, readOnly: Boolean, isTemplate
                 IconButton(onClick = {
                     when {
                         !state.isMultiEntry -> {
-                            // Single -> Multi Category
+                            
                             state.multiEntryType = "Category"
                             state.isMultiEntry = true
                             state.multiEntryRows.clear()
                             state.multiEntryRows.add(MultiEntryRow(categoryId = state.selectedCategoryId, accountId = state.selectedAccountId, amount = state.amount, currencyCode = viewModel.baseCurrency))
                         }
                         state.multiEntryType == "Category" -> {
-                            // Multi Category -> Multi Account
+                        
                             state.multiEntryType = "Account"
                             state.multiEntryRows.clear()
                             state.multiEntryRows.add(MultiEntryRow(categoryId = state.selectedCategoryId, accountId = state.selectedAccountId, amount = state.amount, currencyCode = viewModel.baseCurrency))
                         }
                         else -> {
-                            // Multi Account -> Single
+                        
                             state.isMultiEntry = false
                         }
                     }
@@ -2012,6 +2116,7 @@ fun MultiEntryRowItem(
                 }
             }
             Spacer(Modifier.width(8.dp))
+            var rowAmountFocused by remember { mutableStateOf(false) }
             OutlinedTextField(
                 value = row.amount,
                 onValueChange = { 
@@ -2026,7 +2131,33 @@ fun MultiEntryRowItem(
                     state.amountError = null
                 },
                 label = { Text(stringResource(R.string.label_amount)) },
-                modifier = Modifier.weight(0.35f),
+                modifier = Modifier
+                    .weight(0.35f)
+                    .onFocusChanged { focusState ->
+                        if (rowAmountFocused && !focusState.isFocused) {
+                            val amt = evaluateExpression(row.amount).takeIf { a -> a > 0.0 }
+                            val text = state.merchantName + " " + state.note
+                            if (state.selectedCategoryId == null) {
+                                val predictedCategory = viewModel.predictCategory(text, amt)
+                                if (predictedCategory != null) {
+                                    state.selectedCategoryId = predictedCategory
+                                }
+                            }
+                            if (state.selectedAccountId == null) {
+                                val predictedAccount = viewModel.predictAccount(text, amt)
+                                if (predictedAccount != null) {
+                                    state.selectedAccountId = predictedAccount
+                                }
+                            }
+                            if (viewModel.merchantTrackerEnabled && state.merchantName.isBlank()) {
+                                val predictedMerchant = viewModel.predictMerchant(state.note, amt)
+                                if (!predictedMerchant.isNullOrBlank()) {
+                                    state.merchantName = predictedMerchant
+                                }
+                            }
+                        }
+                        rowAmountFocused = focusState.isFocused
+                    },
                 readOnly = readOnly,
                 shape = CircleShape,
                 isError = (state.categoryError != null || state.accountError != null) && row.amount.isBlank(),
@@ -2110,6 +2241,28 @@ fun AmountAndCurrencySection(state: AddTransactionState, viewModel: ExpenseViewM
                 state.amountError = null
                 state.isManualLocalAmount = false
             },
+            onAmountFocusLost = {
+                val amt = evaluateExpression(state.amountForeign).takeIf { a -> a > 0.0 } ?: evaluateExpression(state.amount).takeIf { a -> a > 0.0 }
+                val text = state.merchantName + " " + state.note
+                if (state.selectedCategoryId == null) {
+                    val predictedCategory = viewModel.predictCategory(text, amt)
+                    if (predictedCategory != null) {
+                        state.selectedCategoryId = predictedCategory
+                    }
+                }
+                if (state.selectedAccountId == null) {
+                    val predictedAccount = viewModel.predictAccount(text, amt)
+                    if (predictedAccount != null) {
+                        state.selectedAccountId = predictedAccount
+                    }
+                }
+                if (viewModel.merchantTrackerEnabled && state.merchantName.isBlank()) {
+                    val predictedMerchant = viewModel.predictMerchant(state.note, amt)
+                    if (!predictedMerchant.isNullOrBlank()) {
+                        state.merchantName = predictedMerchant
+                    }
+                }
+            },
             onAmountLocalChange = { 
                 state.amountLocal = it
                 state.isManualLocalAmount = true
@@ -2128,13 +2281,46 @@ fun AmountAndCurrencySection(state: AddTransactionState, viewModel: ExpenseViewM
             onToggleCalculator = { state.showCalculator = !state.showCalculator }
         )
     } else {
+        var totalAmountFocused by remember { mutableStateOf(false) }
         OutlinedTextField(
             value = state.amount,
-            onValueChange = { if (!readOnly) { state.amount = it; state.amountError = null } },
+            onValueChange = { 
+                if (!readOnly) { 
+                    state.amount = it; state.amountError = null
+                } 
+            },
             label = { Text(stringResource(R.string.label_total_amount)) },
             readOnly = readOnly,
             isError = state.amountError != null,
-            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f), RoundedCornerShape(16.dp)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 4.dp)
+                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
+                .onFocusChanged { focusState ->
+                    if (totalAmountFocused && !focusState.isFocused) {
+                        val amt = evaluateExpression(state.amount).takeIf { a -> a > 0.0 }
+                        val text = state.merchantName + " " + state.note
+                        if (state.selectedCategoryId == null) {
+                            val predictedCategory = viewModel.predictCategory(text, amt)
+                            if (predictedCategory != null) {
+                                state.selectedCategoryId = predictedCategory
+                            }
+                        }
+                        if (state.selectedAccountId == null) {
+                            val predictedAccount = viewModel.predictAccount(text, amt)
+                            if (predictedAccount != null) {
+                                state.selectedAccountId = predictedAccount
+                            }
+                        }
+                        if (viewModel.merchantTrackerEnabled && state.merchantName.isBlank()) {
+                            val predictedMerchant = viewModel.predictMerchant(state.note, amt)
+                            if (!predictedMerchant.isNullOrBlank()) {
+                                state.merchantName = predictedMerchant
+                            }
+                        }
+                    }
+                    totalAmountFocused = focusState.isFocused
+                },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             colors = OutlinedTextFieldDefaults.colors(
                 unfocusedContainerColor = Color.Transparent,
@@ -2210,7 +2396,7 @@ fun SubscriptionSection(state: AddTransactionState, viewModel: ExpenseViewModel,
                         state.isExistingSubscription = true
                         subExpanded = false
                         
-                        // Auto-fill logic
+                        
                         scope.launch {
                             val lastTxn = viewModel.getLastTransactionForSubscription(name)
                             if (lastTxn != null) {
@@ -2387,7 +2573,7 @@ fun validateAndSave(
     }
 
     if (isTemplateMode) {
-        // Added as safety - This shouldn't be reached if UI logic is correct.
+        
         Toast.makeText(context, context.getString(R.string.msg_cannot_save_template_mode), Toast.LENGTH_SHORT).show()
         return false
     }
@@ -2415,7 +2601,7 @@ fun validateAndSave(
         }
 
         if (state.multiEntryType == "Account") {
-            // Multi-account mode
+        
             val entries = state.multiEntryRows.map { r ->
                 val rowTags = if (!r.tags.isNullOrBlank()) r.tags else tagsString
                 com.openapps.fintrack.ui.MultiEntryRowData(
@@ -2429,7 +2615,7 @@ fun validateAndSave(
             }
             viewModel.addMultiEntryTransactionExtended(state.date, state.time, 0, entries, tagsString, state.type, state.selectedPartyId, state.subName, state.subFrequency.toIntOrNull(), updateId, state.attachments.toList())
         } else {
-            // Multi-category mode
+        
             val entries = state.multiEntryRows.map { r ->
                 val rowTags = if (!r.tags.isNullOrBlank()) r.tags else tagsString
                 com.openapps.fintrack.ui.MultiEntryRowData(
@@ -2470,9 +2656,15 @@ fun validateAndSave(
             }
         }
 
+        val accountId = state.selectedAccountId
+        if (accountId == null) {
+            Toast.makeText(context, context.getString(R.string.err_primary_account_required), Toast.LENGTH_SHORT).show()
+            return false
+        }
+
         if (state.type == "transfer") {
             viewModel.addTransaction(
-                state.date, state.time, state.selectedAccountId!!, null, amtBase, state.note, state.selectedToAccountId, tagsString, state.type, state.selectedPartyId, state.selectedToPartyId, subNameVal, subFreqVal, updateId = updateId, isNegotiated = state.isNegotiated, negotiationAmountOriginal = state.negotiationAmountOriginal.toDoubleOrNull(), merchantName = state.merchantName, isDiscretionary = state.isDiscretionary, clearInvoiceIds = state.selectedInvoiceIds.toList(), goalId = if (state.isForGoal) state.selectedGoalId else null,
+                state.date, state.time, accountId, null, amtBase, state.note, state.selectedToAccountId, tagsString, state.type, state.selectedPartyId, state.selectedToPartyId, subNameVal, subFreqVal, updateId = updateId, isNegotiated = state.isNegotiated, negotiationAmountOriginal = state.negotiationAmountOriginal.toDoubleOrNull(), merchantName = state.merchantName, isDiscretionary = state.isDiscretionary, clearInvoiceIds = state.selectedInvoiceIds.toList(), goalId = if (state.isForGoal) state.selectedGoalId else null,
                 fdLast4 = state.fdLast4.ifBlank { null },
                 fdMaturityDate = state.fdMaturityDate.ifBlank { null },
                 selectedFdCreationHeaderId = state.selectedFdCreationHeaderId,
@@ -2486,15 +2678,24 @@ fun validateAndSave(
                 }
             }
         } else {
-            viewModel.addTransaction(state.date, state.time, state.selectedAccountId!!, state.selectedCategoryId, amtBase, state.note, null, tagsString, state.type, state.selectedPartyId, null, subNameVal, subFreqVal, amtOriginal, state.foreignCurrency, amtBase, updateId = updateId, isNegotiated = state.isNegotiated, negotiationAmountOriginal = state.negotiationAmountOriginal.toDoubleOrNull(), merchantName = state.merchantName, isDiscretionary = state.isDiscretionary, invoiceNumber = if (viewModel.invoiceAgeTrackingEnabled) state.invoiceNumber else null, dueDays = if (viewModel.invoiceAgeTrackingEnabled) state.dueDays.toIntOrNull() else null, goalId = if (state.isForGoal) state.selectedGoalId else null, attachments = state.attachments.toList())
+            val odoVal = state.fuelCurrentOdometer.toDoubleOrNull()
+            val priceVal = state.fuelPricePerLiter.toDoubleOrNull()
+            val effectiveAmt = if (amtBase > 0) amtBase else evaluateExpression(state.amount)
+
+            viewModel.addTransaction(state.date, state.time, accountId, state.selectedCategoryId, effectiveAmt, state.note, null, tagsString, state.type, state.selectedPartyId, null, subNameVal, subFreqVal, amtOriginal, state.foreignCurrency, effectiveAmt, updateId = updateId, isNegotiated = state.isNegotiated, negotiationAmountOriginal = state.negotiationAmountOriginal.toDoubleOrNull(), merchantName = state.merchantName, isDiscretionary = state.isDiscretionary, invoiceNumber = if (viewModel.invoiceAgeTrackingEnabled) state.invoiceNumber else null, dueDays = if (viewModel.invoiceAgeTrackingEnabled) state.dueDays.toIntOrNull() else null, goalId = if (state.isForGoal) state.selectedGoalId else null, attachments = state.attachments.toList(), odometerValue = odoVal, fuelPricePerLiter = priceVal)
+
+            if (state.type == "expense" && state.selectedCategoryId != null) {
+                if (priceVal != null && priceVal > 0) {
+                    viewModel.processFuelRefuelForCategory(state.selectedCategoryId!!, effectiveAmt, odoVal, priceVal)
+                }
+            }
         }
 
-        if (state.isForGoal && state.selectedGoalId != null) {
-            val targetAccId = if (state.type == "transfer") state.selectedToAccountId ?: state.selectedAccountId else state.selectedAccountId
-            if (targetAccId != null) {
-                val delta = if (state.type == "expense") -amtBase else amtBase
-                viewModel.adjustGoalAllocation(state.selectedGoalId!!, targetAccId, delta)
-            }
+        val goalId = state.selectedGoalId
+        if (state.isForGoal && goalId != null) {
+            val targetAccId = if (state.type == "transfer") state.selectedToAccountId ?: accountId else accountId
+            val delta = if (state.type == "expense") -amtBase else amtBase
+            viewModel.adjustGoalAllocation(goalId, targetAccId, delta)
         }
 
         viewModel.currentRecordingImportTxnKey?.let { key ->
@@ -2619,9 +2820,11 @@ fun MultiCurrencyAmountSection(
     onManualRateChange: (String) -> Unit,
     showCalculator: Boolean,
     onToggleCalculator: () -> Unit,
-    hideCurrencyPicker: Boolean = false
+    hideCurrencyPicker: Boolean = false,
+    onAmountFocusLost: (() -> Unit)? = null
 ) {
     var showCurrencyDialog by remember { mutableStateOf(false) }
+    var amountFocused by remember { mutableStateOf(false) }
     val exchangeRates by viewModel.getExchangeRates().collectAsState(initial = emptyList())
     val rateObj = exchangeRates.find { it.currencyCode == foreignCurrency }
     val isStale = rateObj?.let { (System.currentTimeMillis() - it.updatedAt) > 7 * 24 * 60 * 60 * 1000L } ?: false
@@ -2652,7 +2855,15 @@ fun MultiCurrencyAmountSection(
                 onValueChange = { if (!readOnly) onAmountForeignChange(it) },
                 label = { Text(if (hideCurrencyPicker) stringResource(R.string.label_total_amount_code, foreignCurrency) else stringResource(R.string.label_amount_foreign)) },
                 readOnly = readOnly,
-                modifier = Modifier.weight(if (hideCurrencyPicker) 1f else 0.7f).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f), RoundedCornerShape(16.dp)),
+                modifier = Modifier
+                    .weight(if (hideCurrencyPicker) 1f else 0.7f)
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
+                    .onFocusChanged { focusState ->
+                        if (amountFocused && !focusState.isFocused) {
+                            onAmountFocusLost?.invoke()
+                        }
+                        amountFocused = focusState.isFocused
+                    },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 colors = OutlinedTextFieldDefaults.colors(
                     unfocusedContainerColor = Color.Transparent,

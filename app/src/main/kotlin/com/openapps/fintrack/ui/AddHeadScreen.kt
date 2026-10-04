@@ -147,11 +147,12 @@ fun AddHeadScreen(viewModel: ExpenseViewModel, onBack: () -> Unit) {
                     if (selectedTab == 0) {
                         viewModel.saveMajorHead(name, isEnabled)
                     } else {
-                        if (selectedMajorId == null) {
+                        val majorId = selectedMajorId
+                        if (majorId == null) {
                             Toast.makeText(context, parentMajorHeadMandatoryMsg, Toast.LENGTH_SHORT).show()
                             return@Button
                         }
-                        viewModel.saveMinorHead(name, selectedMajorId!!, isEnabled)
+                        viewModel.saveMinorHead(name, majorId, isEnabled)
                     }
                     onBack()
                 },

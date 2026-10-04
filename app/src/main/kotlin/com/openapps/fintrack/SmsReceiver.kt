@@ -51,16 +51,21 @@ class SmsReceiver : BroadcastReceiver() {
             val baseCurrency = prefs.getString("base_currency", "INR") ?: "INR"
 
             val messages = Telephony.Sms.Intents.getMessagesFromIntent(intent)
-            for (msg in messages) {
-                val body = msg.messageBody
-                val sender = msg.displayOriginatingAddress ?: ""
-                
-                receiverScope.launch {
-                    try {
-                        processSmsUseCase(body, sender, currencies, baseCurrency)
-                    } catch (e: Exception) {
-                        Log.e("SmsReceiver", "Error processing SMS", e)
+            val pendingResult = goAsync()
+            
+            receiverScope.launch {
+                try {
+                    for (msg in messages) {
+                        val body = msg.messageBody
+                        val sender = msg.displayOriginatingAddress ?: ""
+                        try {
+                            processSmsUseCase(body, sender, currencies, baseCurrency)
+                        } catch (e: Exception) {
+                            Log.e("SmsReceiver", "Error processing SMS from $sender", e)
+                        }
                     }
+                } finally {
+                    pendingResult.finish()
                 }
             }
         }

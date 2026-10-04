@@ -159,7 +159,7 @@ class FinancialInsightEngine {
             
             vendorGroups.forEach { (vendor, amounts) ->
                 val vendorTotal = amounts.sum()
-                val concentration = (vendorTotal / totalExp) * 100
+                val concentration = if (totalExp > 0) (vendorTotal / totalExp) * 100 else 0.0
                 if (concentration > 30) {
                     insights.add(FinancialInsight(
                         "vendor_risk_$vendor",
@@ -177,7 +177,7 @@ class FinancialInsightEngine {
                 val daysInPeriod = getDaysInDuration(b.duration)
                 val daysElapsed = getDaysElapsed(b.startDate)
                 if (daysElapsed > 2 && daysElapsed < daysInPeriod) {
-                    val runRate = b.actualAmount / daysElapsed
+                    val runRate = b.actualAmount / daysElapsed.toDouble()
                     val projected = runRate * daysInPeriod
                     if (projected > b.budgetAmount * 1.1) {
                         insights.add(FinancialInsight(
@@ -217,7 +217,7 @@ class FinancialInsightEngine {
         
         var totalLoanPaymentsMonth = 0.0
         loans.filter { !it.isClosed }.forEach { l ->
-            val progress = (l.totalPrincipalRepaid / l.principalAmount) * 100
+            val progress = if (l.principalAmount > 0) (l.totalPrincipalRepaid / l.principalAmount) * 100 else 0.0
             if (progress > 90) {
                 insights.add(FinancialInsight("loan_milestone_${l.id}", "Loan Milestone", "You have repaid ${progress.toInt()}% of '${l.name}'. Almost there!", InsightType.OPPORTUNITY))
             }
@@ -328,7 +328,7 @@ class FinancialInsightEngine {
             
             if (historyTotals.isNotEmpty() && currentTotal > 100) {
                 val avgHistory = historyTotals.average()
-                if (currentTotal > avgHistory * 1.15) {
+                if (avgHistory > 0 && currentTotal > avgHistory * 1.15) {
                     val pct = ((currentTotal / avgHistory - 1) * 100).toInt()
                     insights.add(FinancialInsight("price_hike_$cat", "Price Hike Detected", "Your total spending in '$cat' this month is $pct% higher than your average of last 3 months.", InsightType.ANOMALY))
                 }

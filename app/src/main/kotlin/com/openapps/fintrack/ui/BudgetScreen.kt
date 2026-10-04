@@ -657,7 +657,7 @@ fun BudgetComparisonRow(item: BudgetVsActual, viewModel: ExpenseViewModel, onCli
             val daysElapsed = java.time.temporal.ChronoUnit.DAYS.between(start, today).coerceAtLeast(1)
             
             val avgText = if (item.duration.startsWith("CUSTOM:")) {
-                "" // Custom average logic can be complex, keeping it empty as of now - Adding to my To do. look into it later.
+                "" // Custom average logic can be complex, keeping it empty as of now - Adding to my To do. will look into it later.
             } else {
                 when (item.duration) {
                     "Daily" -> avgDailyLabel.format(viewModel.formatAmount(item.actualAmount))
@@ -809,12 +809,12 @@ fun BudgetPeriodSummary(duration: String, budgets: List<BudgetVsActual>, viewMod
     val chartColors = budgets.mapIndexed { i, b ->
         val isOver = if (b.higherIsBetter) b.actualAmount < b.budgetAmount else b.actualAmount > b.budgetAmount
         if (isOver) {
-            // Shades of Red/Orange for overspent
-            val hue = (0f + (i * 15f) % 45f) // 0 to 45 degrees: Red to Orange
+        
+            val hue = (0f + (i * 15f) % 45f)
             Color.hsv(hue, 0.7f, 0.9f)
         } else {
-            // Shades of Green for underspent
-            val hue = (100f + (i * 15f) % 60f) // 100 to 160 degrees: Greens
+    
+            val hue = (100f + (i * 15f) % 60f)
             Color.hsv(hue, 0.6f, 0.8f)
         }
     }

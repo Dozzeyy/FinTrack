@@ -27,6 +27,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.openapps.fintrack.data.TransactionLegacy
 import com.openapps.fintrack.domain.repository.FinanceRepository
+import com.openapps.fintrack.domain.model.calculateCcCycle
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.flow.first
@@ -121,22 +122,14 @@ class CcAlertWorker @AssistedInject constructor(
             val minor = minorHeads.find { it.id == acc.minorHeadId }
             if (minor?.majorHeadId == 8) { 
                 val daysPost = acc.paymentDueDate?.toIntOrNull() ?: return@forEach
-                val endDay = acc.billingCycleEnd?.toIntOrNull() ?: return@forEach
-                val startDay = acc.billingCycleStart?.toIntOrNull() ?: return@forEach
+                val endDay = acc.billingCycleEnd?.toIntOrNull()
+                val startDay = acc.billingCycleStart?.toIntOrNull()
                 
-                var cycleEnd = try {
-                    val lastDay = today.lengthOfMonth()
-                    LocalDate.of(today.year, today.monthValue, endDay.coerceAtMost(lastDay))
-                } catch (e: Exception) { return@forEach }
-
-                if (cycleEnd.isAfter(today)) {
-                    cycleEnd = cycleEnd.minusMonths(1)
-                }
-
-                val dueDate = cycleEnd.plusDays(daysPost.toLong())
+                val cycleInfo = calculateCcCycle(today, startDay, endDay, daysPost)
+                val dueDate = cycleInfo.nextDueDate
 
                 if (ChronoUnit.DAYS.between(today, dueDate) == 2L) {
-                    val amount = calculateCcPayable(repository, acc, startDay, endDay, dueDate, daysPost)
+                    val amount = calculateCcPayable(repository, acc, startDay ?: 1, endDay ?: (if ((startDay ?: 1) == 1) 31 else (startDay ?: 1) - 1), dueDate, daysPost)
                     if (amount != 0.0) {
                         sendNotification(acc.name, amount, dueDate)
                     }
@@ -176,7 +169,6 @@ class CcAlertWorker @AssistedInject constructor(
         val intIncCat = allCategories.find { it.name.equals("Interest Income - Loans", ignoreCase = true) }
         val intMiscCat = allCategories.find { it.name.equals("Interest Exp Misc", ignoreCase = true) }
         
-        // Suspense Account for loans that don't update bank balance
         val suspenseAcc = repository.getSuspenseAccountInternal() ?: run {
             val othersMajorId = repository.getAllMajorHeads().first().find { it.name.equals("Others", true) }?.id
             val defaultMinorId = othersMajorId?.let { repository.getMinorHeadsByMajor(it).first().find { it.name.equals("Default", true) }?.id }

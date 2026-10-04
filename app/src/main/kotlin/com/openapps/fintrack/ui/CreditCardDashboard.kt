@@ -44,6 +44,7 @@ import androidx.compose.ui.res.stringResource
 import com.openapps.fintrack.R
 import com.openapps.fintrack.data.Account
 import com.openapps.fintrack.data.TransactionWithDetails
+import com.openapps.fintrack.domain.model.calculateCcCycle
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.temporal.TemporalAdjusters
@@ -154,7 +155,6 @@ fun CCSummaryCard(
     val billedLabel = stringResource(R.string.title_billed_transactions)
     val unbilledLabel = stringResource(R.string.title_unbilled_transactions)
     
-    // 1. Total Due (Current Balance)
     val currentBalance = run {
         val dateStr = today.format(DateTimeFormatter.ISO_DATE)
         val txns = allTransactions.filter { it.transaction.date <= dateStr && (it.transaction.accountId == account.id || it.transaction.toAccountId == account.id) }
@@ -163,71 +163,54 @@ fun CCSummaryCard(
         account.openingBalance + inc - exp
     }
 
-    // 2. Billing Cycle Logic
-    val startDay = account.billingCycleStart?.toIntOrNull() ?: 1
-    val endDay = account.billingCycleEnd?.toIntOrNull() ?: 31
+    val startDay = account.billingCycleStart?.toIntOrNull()
+    val endDay = account.billingCycleEnd?.toIntOrNull()
     val daysPost = account.paymentDueDate?.toIntOrNull() ?: 20
 
-    // Immediate previous cycle
-    var cycleEnd = try {
-        LocalDate.of(today.year, today.monthValue, endDay.coerceAtMost(today.lengthOfMonth()))
-    } catch (e: Exception) { today.with(TemporalAdjusters.lastDayOfMonth()) }
-    
-    if (cycleEnd.isAfter(today)) cycleEnd = cycleEnd.minusMonths(1)
-    
-    var cycleStart = try {
-        var s = cycleEnd.withDayOfMonth(startDay.coerceAtMost(cycleEnd.lengthOfMonth()))
-        if (s.isAfter(cycleEnd) || s.isEqual(cycleEnd)) s = s.minusMonths(1)
-        s
-    } catch (e: Exception) { cycleEnd.minusMonths(1) }
+    val dateKey = today.format(DateTimeFormatter.ofPattern("yyyy-MM"))
+    val isPaid = viewModel.dismissedCcAlertIds.contains("${account.id}_$dateKey")
 
-    // Billed Amount (Transactions in previous cycle)
+    val cycleInfo = calculateCcCycle(today, startDay, endDay, daysPost, isPaid)
+    val currentCycleStart = cycleInfo.currentCycleStart
+    val currentCycleEnd = cycleInfo.currentCycleEnd
+    val lastCycleStart = cycleInfo.lastCycleStart
+    val lastCycleEnd = cycleInfo.lastCycleEnd
+    val nextDueDate = cycleInfo.nextDueDate
+
     val billedTransactions = allTransactions.filter { t ->
         (t.transaction.accountId == account.id) &&
-        t.transaction.date >= cycleStart.format(DateTimeFormatter.ISO_DATE) &&
-        t.transaction.date <= cycleEnd.format(DateTimeFormatter.ISO_DATE) &&
-        !(t.transaction.categoryId == null && t.transaction.toAccountId != null) // Exclude transfers OUT
+        t.transaction.date >= lastCycleStart.format(DateTimeFormatter.ISO_DATE) &&
+        t.transaction.date <= lastCycleEnd.format(DateTimeFormatter.ISO_DATE) &&
+        !(t.transaction.categoryId == null && t.transaction.toAccountId != null)
     }
-    // Negate for outflow representation
+
     val billedAmount = -billedTransactions.sumOf { if (it.transaction.toAccountId == account.id) it.transaction.amount else -it.transaction.amount }
 
-    // Last Paid Amount and Date (Transfers TO this card after previous cycle end)
     val paymentsAfterCycle = allTransactions.filter { t ->
         t.transaction.toAccountId == account.id &&
-        t.transaction.date > cycleEnd.format(DateTimeFormatter.ISO_DATE) &&
+        t.transaction.date > lastCycleEnd.format(DateTimeFormatter.ISO_DATE) &&
         t.transaction.date <= today.format(DateTimeFormatter.ISO_DATE) &&
         t.transaction.categoryId == null 
     }
     val lastPaidAmount = paymentsAfterCycle.sumOf { it.transaction.amount }
     val lastPaidDate = paymentsAfterCycle.maxByOrNull { it.transaction.date }?.transaction?.date
 
-    // Unbilled Transactions (After cycleEnd, excluding transfers IN)
+
     val unbilledTransactions = allTransactions.filter { t ->
         (t.transaction.accountId == account.id || t.transaction.toAccountId == account.id) &&
-        t.transaction.date > cycleEnd.format(DateTimeFormatter.ISO_DATE) &&
+        t.transaction.date >= currentCycleStart.format(DateTimeFormatter.ISO_DATE) &&
         t.transaction.date <= today.format(DateTimeFormatter.ISO_DATE) &&
         !(t.transaction.toAccountId == account.id && t.transaction.categoryId == null)
     }
 
-    // Unbilled Amount = sum of incomes - sum of expenses (after cycle end) to show as negative debt
+    
     val unbilledAmount = unbilledTransactions.sumOf { 
         if (it.transaction.toAccountId == account.id || it.categoryType == "income") it.transaction.amount 
         else if (it.transaction.accountId == account.id && it.categoryType != "income") -it.transaction.amount
         else 0.0
     }
 
-    // Paid / Alert Dismissal logic
-    val dateKey = today.format(DateTimeFormatter.ofPattern("yyyy-MM"))
-    val isPaid = viewModel.dismissedCcAlertIds.contains("${account.id}_$dateKey")
     
-    // Next Due Date
-    var nextDueDate = cycleEnd.plusDays(daysPost.toLong())
-    if (isPaid) {
-        val nextCycleEnd = cycleEnd.plusMonths(1)
-        nextDueDate = nextCycleEnd.plusDays(daysPost.toLong())
-    }
-
-    // Credit Limit
     val totalLimit = account.creditLimit ?: 0.0
     val availableLimit = totalLimit - Math.abs(currentBalance)
 
@@ -238,7 +221,7 @@ fun CCSummaryCard(
         Column(modifier = Modifier.padding(16.dp).clickable { onShowBilled(billedTransactions + unbilledTransactions, account.name + " " + transactionsLabel) }) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text(account.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                Text("${cycleStart.format(DateTimeFormatter.ofPattern("dd MMM"))} - ${cycleEnd.format(DateTimeFormatter.ofPattern("dd MMM"))}", 
+                Text("${currentCycleStart.format(DateTimeFormatter.ofPattern("dd MMM"))} - ${currentCycleEnd.format(DateTimeFormatter.ofPattern("dd MMM"))}", 
                      style = MaterialTheme.typography.labelSmall, color = Color.Gray)
             }
             Spacer(Modifier.height(12.dp))
@@ -322,35 +305,30 @@ fun CCExpenseAnalysis(
     var menuExpanded by remember { mutableStateOf(false) }
 
     val today = LocalDate.now()
-    val endDay = account.billingCycleEnd?.toIntOrNull() ?: 31
-    val startDay = account.billingCycleStart?.toIntOrNull() ?: 1
+    val endDay = account.billingCycleEnd?.toIntOrNull()
+    val startDay = account.billingCycleStart?.toIntOrNull()
 
-    var cycleEnd = try {
-        LocalDate.of(today.year, today.monthValue, endDay.coerceAtMost(today.lengthOfMonth()))
-    } catch (e: Exception) { today.with(TemporalAdjusters.lastDayOfMonth()) }
-    if (cycleEnd.isAfter(today)) cycleEnd = cycleEnd.minusMonths(1)
-    
-    var cycleStart = try {
-        var s = cycleEnd.withDayOfMonth(startDay.coerceAtMost(cycleEnd.lengthOfMonth()))
-        if (s.isAfter(cycleEnd) || s.isEqual(cycleEnd)) s = s.minusMonths(1)
-        s
-    } catch (e: Exception) { cycleEnd.minusMonths(1) }
+    val cycleInfo = calculateCcCycle(today, startDay, endDay, 20)
+    val lastCycleStart = cycleInfo.lastCycleStart
+    val lastCycleEnd = cycleInfo.lastCycleEnd
+    val currentCycleStart = cycleInfo.currentCycleStart
 
-    val filteredTransactions = remember(analysisMode, account.id, allTransactions, cycleStart, cycleEnd) {
+    val filteredTransactions = remember(analysisMode, account.id, allTransactions, lastCycleStart, lastCycleEnd, currentCycleStart) {
         allTransactions.filter { t ->
             val isAccMatch = (t.transaction.accountId == account.id || t.transaction.toAccountId == account.id)
             val isExpense = t.categoryType == "expense"
             if (!isAccMatch || !isExpense) return@filter false
 
             val date = t.transaction.date
-            val startStr = cycleStart.format(DateTimeFormatter.ISO_DATE)
-            val endStr = cycleEnd.format(DateTimeFormatter.ISO_DATE)
+            val lastStartStr = lastCycleStart.format(DateTimeFormatter.ISO_DATE)
+            val lastEndStr = lastCycleEnd.format(DateTimeFormatter.ISO_DATE)
+            val currentStartStr = currentCycleStart.format(DateTimeFormatter.ISO_DATE)
             val todayStr = today.format(DateTimeFormatter.ISO_DATE)
 
             when (analysisMode) {
-                lastBilledLabel -> date >= startStr && date <= endStr
-                unbilledLabel -> date > endStr && date <= todayStr
-                bothLabel -> date >= startStr && date <= todayStr
+                lastBilledLabel -> date >= lastStartStr && date <= lastEndStr
+                unbilledLabel -> date >= currentStartStr && date <= todayStr
+                bothLabel -> date >= lastStartStr && date <= todayStr
                 else -> false
             }
         }

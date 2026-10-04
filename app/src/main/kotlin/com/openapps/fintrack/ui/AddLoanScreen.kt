@@ -50,7 +50,7 @@ import java.util.Locale
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddLoanScreen(viewModel: ExpenseViewModel, onBack: () -> Unit, onNavigate: ((String) -> Unit)? = null, isNewMode: Boolean = true) {
-    // Input Fields
+
     var loanType by remember { mutableStateOf("BORROWING") } 
     var name by remember { mutableStateOf("") }
     var principalInput by remember { mutableStateOf("") } 
@@ -69,11 +69,10 @@ fun AddLoanScreen(viewModel: ExpenseViewModel, onBack: () -> Unit, onNavigate: (
     var showConfirmDialog by remember { mutableStateOf(false) }
     var showFullSchedule by remember { mutableStateOf(false) }
 
-    // Mapping State
     var selectedMinorHeadId by remember { mutableStateOf<Int?>(null) }
     var selectedDisbursementAccountId by remember { mutableStateOf<Int?>(null) }
 
-    // Logic State
+
     var isInstallmentManuallyEdited by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
@@ -146,7 +145,6 @@ fun AddLoanScreen(viewModel: ExpenseViewModel, onBack: () -> Unit, onNavigate: (
         return
     }
 
-    // EMI Auto-population (only if not manually edited)
     LaunchedEffect(principalInput, periodicRate, totalTenure, gapInterest) {
         if (!isInstallmentManuallyEdited) {
             val p = principalInput.toDoubleOrNull() ?: 0.0
@@ -158,7 +156,7 @@ fun AddLoanScreen(viewModel: ExpenseViewModel, onBack: () -> Unit, onNavigate: (
         }
     }
 
-    // Real-time Outstanding Balance (Computed)
+
     val currentOutstanding = remember(principalInput, periodicRate, totalTenure, installment, firstRepaymentDate, frequency, gapInterest) {
         val p = principalInput.toDoubleOrNull() ?: 0.0
         val n = totalTenure.toIntOrNull() ?: 0
@@ -196,7 +194,7 @@ fun AddLoanScreen(viewModel: ExpenseViewModel, onBack: () -> Unit, onNavigate: (
                 .verticalScroll(scrollState),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Loan Type Toggle
+        
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.label_type_colon), modifier = Modifier.weight(1f))
                 FilterChip(
@@ -287,7 +285,7 @@ fun AddLoanScreen(viewModel: ExpenseViewModel, onBack: () -> Unit, onNavigate: (
                 }
             }
 
-            // Gap Interest Methodology
+        
             Column(modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.label_gap_interest_method), style = MaterialTheme.typography.labelMedium)
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -403,7 +401,7 @@ fun AddLoanScreen(viewModel: ExpenseViewModel, onBack: () -> Unit, onNavigate: (
                 )
             }
 
-            // Show First Payment Info Card
+        
             if (!isNewMode) {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -422,7 +420,7 @@ fun AddLoanScreen(viewModel: ExpenseViewModel, onBack: () -> Unit, onNavigate: (
                 }
             }
 
-            // Terminal Balance Display
+        
             val terminalBalance = remember(principalInput, periodicRate, totalTenure, installment, gapInterest, firstRepaymentDate, frequency) {
                 val p = principalInput.toDoubleOrNull() ?: 0.0
                 val n = totalTenure.toIntOrNull() ?: 0
@@ -493,7 +491,7 @@ fun AddLoanScreen(viewModel: ExpenseViewModel, onBack: () -> Unit, onNavigate: (
                 }
             }
 
-            // Mapping Section
+        
             HorizontalDivider()
             Text(stringResource(R.string.title_acc_mapping), style = MaterialTheme.typography.titleMedium)
             

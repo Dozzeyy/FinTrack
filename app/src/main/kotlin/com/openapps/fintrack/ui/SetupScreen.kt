@@ -58,7 +58,8 @@ fun SetupScreen(viewModel: ExpenseViewModel, onComplete: () -> Unit) {
                 showRemoteEncryptPassDialog = false 
                 e2eeEnabled = false
             },
-            title = { Text(stringResource(R.string.title_set_backup_password)) },
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = { Text(stringResource(R.string.title_set_backup_password), color = MaterialTheme.colorScheme.primary) },
             text = {
                 Column {
                     Text(

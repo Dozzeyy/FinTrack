@@ -18,11 +18,17 @@ FinTrack is a robust, privacy-focused Android expense tracker designed to help y
 - **Subscription management:** Manage recurring expenses easily.
 - **Fetch and use exchange rates:** Multi currency support. Set one currency as your home currency and record any entry in other currencies. App will take care of exchange rate conversions.
 - **Negotiation tracker:** Lets user fill in original amount and negotiated amount. Track savings through negotiation for a transaction.
-- **CSV Import:** Import bank statements using CSV files in any format, app lets to assign input fields for each of csv columns letting user decide what to import. (Use Amount if csv columns are negative and positive values to indicate deposit and withdrawals and use combination of Amount and DR_CR if deposit and withdrawals are in one single column with an additional single column to indicate deposit and withdrawal). Apps also takes care of de-duplication so that any transaction already recorded will not be repeated again.
+- **CSV / Excel Import:** Import bank statements using CSV files in any format, app lets to assign input fields for each of csv columns letting user decide what to import. (Use Amount if csv columns are negative and positive values to indicate deposit and withdrawals and use combination of Amount and DR_CR if deposit and withdrawals are in one single column with an additional single column to indicate deposit and withdrawal). Apps also takes care of de-duplication so that any transaction already recorded will not be repeated again.
 - **Invoice age tracking:** For On Account (Loan), record invoice numbers and track aging of those invoices.
 - **FD Maturities Tracker:** Set up FD maturities and track all FDs in one view.
 - **Financials Goals:** Mark an account balance or transaction as towards a specific financial goals and track its fund using dedicated goals dashboard. Set up auto allocation rules.
-- **Attach images or Files:** Attach files or images when creating a transaction. Please note that files attached will be saved un-encrypted (even if E2EE or ultra secure mode is turned on) and database backup will not include file attachments and user has to manually keep the backup of file attachments. 
+- **Attach images or Files:** Attach files or images when creating a transaction. Please note that files attached will be saved un-encrypted (even if E2EE or ultra secure mode is turned on) and database backup will not include file attachments and user has to manually keep the backup of file attachments.
+- **Smart Auto fill:** Type the amount first and app will auto fill account and category if that amount typed is a repetitive transaction (also works if you type merchant name first).
+- **Financial Calculators:** Compute / Estimate monthly EMI for a loan, Total corpus amount for an SIP / Step-up SIP you have, Net Present Value, Future Value, IRR or XIRR.
+- **Transaction sharing (Raw Strings):** Share a transaction present in your app's database with others externally by copying raw string of the transaction and another user can directly import the raw string into his database without the hassle of recording each transaction parameters again.
+- **Multiple DB profile:** App allows user to load multiple DBs at a time allowing convenient switch between multiple DBs at a time.
+- **Vehicle Expense Dashboard:** Record expenses relating to vehicle and track them in one place.
+- **Smart Category and Account Selector:** Type amount or merchant name first in add transaction view which will automatically select the account and category based on transaction history from the Database.
 
 ## Other Features
 - **Multi Category:** In same Add transaction screen, pick more than one expense/ income categories to save your time by avoiding creation of multiple entries for the same shopping transaction.
@@ -61,6 +67,21 @@ Check App screenshots here
 <div style="display: flex; justify-content: center; gap: 10px; flex-wrap: wrap;">
   <img src="https://raw.githubusercontent.com/Dozzeyy/FinTrack/main/fastlane/metadata/android/en-US/images/phoneScreenshots/5.png" alt="Screen 1" width="200">
   <img src="https://raw.githubusercontent.com/Dozzeyy/FinTrack/main/fastlane/metadata/android/en-US/images/phoneScreenshots/6.png" alt="Screen 2" width="200">
+    <img src="https://raw.githubusercontent.com/Dozzeyy/FinTrack/main/fastlane/metadata/android/en-US/images/phoneScreenshots/7.png" alt="Screen 2" width="200">
+    <img src="https://raw.githubusercontent.com/Dozzeyy/FinTrack/main/fastlane/metadata/android/en-US/images/phoneScreenshots/8.png" alt="Screen 2" width="200"> 
+</div>
+
+<div style="display: flex; justify-content: center; gap: 10px; flex-wrap: wrap;">
+  <img src="https://raw.githubusercontent.com/Dozzeyy/FinTrack/main/fastlane/metadata/android/en-US/images/phoneScreenshots/9.png" alt="Screen 1" width="200">
+  <img src="https://raw.githubusercontent.com/Dozzeyy/FinTrack/main/fastlane/metadata/android/en-US/images/phoneScreenshots/10.png" alt="Screen 2" width="200">
+  <img src="https://raw.githubusercontent.com/Dozzeyy/FinTrack/main/fastlane/metadata/android/en-US/images/phoneScreenshots/11.png" alt="Screen 3" width="200">
+  <img src="https://raw.githubusercontent.com/Dozzeyy/FinTrack/main/fastlane/metadata/android/en-US/images/phoneScreenshots/12.png" alt="Screen 4" width="200">
+</div>
+
+<div style="display: flex; justify-content: center; gap: 10px; flex-wrap: wrap;">
+  <img src="https://raw.githubusercontent.com/Dozzeyy/FinTrack/main/fastlane/metadata/android/en-US/images/phoneScreenshots/13.png" alt="Screen 1" width="200">
+  <img src="https://raw.githubusercontent.com/Dozzeyy/FinTrack/main/fastlane/metadata/android/en-US/images/phoneScreenshots/14.png" alt="Screen 2" width="200">
+  <img src="https://raw.githubusercontent.com/Dozzeyy/FinTrack/main/fastlane/metadata/android/en-US/images/phoneScreenshots/15.png" alt="Screen 3" width="200">
 </div>
 
 ## 🛠 Tech Stack
