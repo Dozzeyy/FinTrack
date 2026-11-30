@@ -1,0 +1,572 @@
+<!--
+ * FinTrack
+ * Copyright (C) 2026 Bhuvan (app.upstream242@passmail.com)
+ * SPDX-License-Identifier: GPL-3.0-or-later
+
+ This program is free software; you can redistribute it and/or modify
+ it under the terms of the GNU General Public License as published by
+ the Free Software Foundation; either version 2 of the License, or
+ (at your option) any later version.
+
+ This program is distributed in the hope that it will be useful,
+ but WITHOUT ANY WARRANTY; without even the implied warranty of
+ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ GNU General Public License for more details.
+-->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>FinTrack Web</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <style>
+        :root {
+            --bg: #f0f4f8;
+            --card: #ffffff;
+            --text: #1a202c;
+            --sec: #718096;
+            --border: #e2e8f0;
+            --pri: #4299e1;
+            --pri-dark: #3182ce;
+            --inc: #48bb78;
+            --exp: #f56565;
+            --rad: 16px;
+            --shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+            --transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        [data-theme='oled'] {
+            --bg: #000000;
+            --card: #1a202c;
+            --text: #f7fafc;
+            --sec: #a0aec0;
+            --border: #2d3748;
+            --pri: #63b3ed;
+            --pri-dark: #4299e1;
+            --shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.5);
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            margin: 0;
+            background: var(--bg);
+            color: var(--text);
+            min-height: 100vh;
+            line-height: 1.5;
+            transition: var(--transition);
+        }
+
+        .header {
+            background: var(--card);
+            padding: 1rem 1.5rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid var(--border);
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            background-color: rgba(var(--card), 0.8);
+        }
+
+        .header h2 {
+            font-size: 1.5rem;
+            font-weight: 800;
+            margin: 0;
+            letter-spacing: -0.025em;
+            background: linear-gradient(135deg, var(--pri), var(--pri-dark));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 1.5rem auto;
+            padding: 0 1rem;
+            animation: fadeIn 0.5s ease-out;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .card {
+            background: var(--card);
+            border-radius: var(--rad);
+            padding: 1.5rem;
+            margin-bottom: 1.5rem;
+            border: 1px solid var(--border);
+            box-shadow: var(--shadow);
+            transition: var(--transition);
+        }
+
+        .btn-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1.25rem;
+        }
+
+        .nav-btn {
+            background: var(--card);
+            color: var(--pri);
+            border: 2px solid var(--pri);
+            padding: 1.75rem 1rem;
+            border-radius: var(--rad);
+            font-weight: 700;
+            cursor: pointer;
+            transition: var(--transition);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 0.75rem;
+            font-size: 1.1rem;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+
+        .nav-btn:hover {
+            background: var(--pri);
+            color: #fff;
+            transform: translateY(-2px);
+        }
+
+        .tab-bar {
+            display: flex;
+            gap: 0.5rem;
+            margin-bottom: 1.5rem;
+            background: var(--bg);
+            padding: 5px;
+            border-radius: 12px;
+        }
+
+        .tab-btn {
+            flex: 1;
+            padding: 0.6rem;
+            border: none;
+            border-radius: 8px;
+            background: transparent;
+            color: var(--sec);
+            cursor: pointer;
+            font-weight: 700;
+            transition: var(--transition);
+            font-size: 0.9rem;
+        }
+
+        .tab-btn.active {
+            background: var(--card);
+            color: var(--pri);
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+
+        .filter-group {
+            margin-bottom: 1.5rem;
+        }
+
+        select[multiple] {
+            height: 200px;
+            padding: 0.5rem;
+        }
+
+        .type-bar {
+            display: flex; gap: 0.5rem; margin-bottom: 2rem; background: var(--bg); padding: 6px; border-radius: 14px;
+        }
+
+        .type-btn {
+            flex: 1; padding: 0.75rem; border: none; border-radius: 10px; background: transparent; color: var(--sec); cursor: pointer; font-weight: 600; transition: var(--transition);
+        }
+
+        .type-btn.active {
+            background: var(--card); color: var(--pri); box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+
+        label {
+            display: block; margin: 1.2rem 0 0.5rem; font-size: 0.75rem; font-weight: 700; color: var(--sec); text-transform: uppercase; letter-spacing: 0.05em;
+        }
+
+        input, select, textarea {
+            width: 100%; padding: 0.9rem 1rem; border: 2px solid var(--border); border-radius: 12px; background: var(--card); color: var(--text); box-sizing: border-box; font-size: 1rem; outline: none; transition: var(--transition);
+        }
+
+        input:focus, select:focus, textarea:focus {
+            border-color: var(--pri); box-shadow: 0 0 0 3px rgba(66, 153, 225, 0.15);
+        }
+
+        .submit-btn {
+            width: 100%; padding: 1.1rem; background: linear-gradient(135deg, var(--pri), var(--pri-dark)); color: white; border: none; border-radius: 14px; font-weight: 700; margin-top: 2rem; cursor: pointer; font-size: 1.1rem; box-shadow: 0 4px 6px rgba(66, 153, 225, 0.25); transition: var(--transition);
+        }
+
+        .submit-btn:hover { transform: translateY(-2px); box-shadow: 0 7px 14px rgba(66, 153, 225, 0.35); }
+
+        table { width: 100%; border-collapse: separate; border-spacing: 0; }
+        th { background: var(--bg); text-align: left; padding: 1rem; font-size: 0.75rem; color: var(--sec); text-transform: uppercase; letter-spacing: 0.05em; font-weight: 700; border-bottom: 2px solid var(--border); }
+        td { padding: 1.25rem 1rem; border-bottom: 1px solid var(--border); }
+
+        .inc { color: var(--inc); font-weight: 700; }
+        .exp { color: var(--exp); font-weight: 700; }
+        .tnf { color: var(--pri); font-weight: 700; }
+
+        .hidden { display: none !important; }
+
+        #log {
+            background: #1a202c; color: #48bb78; font-family: monospace; font-size: 0.75rem; padding: 1.25rem; border-radius: 12px; max-height: 120px; overflow-y: auto; margin-top: 2.5rem; border: 1px solid var(--border);
+        }
+
+        .theme-btn {
+            background: transparent; border: 2px solid var(--pri); color: var(--pri); padding: 0.6rem 1.25rem; border-radius: 9999px; cursor: pointer; font-size: 0.875rem; font-weight: 600; transition: var(--transition);
+        }
+        .theme-btn:hover { background: var(--pri); color: white; }
+
+        .back-btn {
+            display: inline-flex; align-items: center; gap: 0.5rem; background: transparent; border: none; color: var(--pri); font-weight: 700; cursor: pointer; margin-bottom: 1rem; transition: var(--transition);
+        }
+        .back-btn:hover { transform: translateX(-4px); }
+
+        .fab-container {
+            position: fixed; bottom: 2rem; right: 2rem; display: flex; flex-direction: column; align-items: flex-end; gap: 1rem; z-index: 99;
+        }
+
+        .fab {
+            width: 3.5rem; height: 3.5rem; border-radius: 50%; background: var(--pri); color: white; border: none; font-size: 1.5rem; cursor: pointer; box-shadow: 0 4px 10px rgba(0,0,0,0.3); display: flex; align-items: center; justify-content: center; transition: var(--transition);
+        }
+        .fab:hover { transform: scale(1.1) translateY(-2px); }
+
+        .fab-sub {
+            width: 10rem; height: 3.5rem; border-radius: 2rem; background: var(--card); color: var(--pri); border: 2px solid var(--pri); font-size: 0.9rem; font-weight: bold; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 0.5rem; padding: 0 1.25rem; box-shadow: var(--shadow); transition: var(--transition); opacity: 0; transform: translateY(20px); pointer-events: none;
+        }
+
+        .fab-container.active .fab-sub {
+            opacity: 1; transform: translateY(0); pointer-events: auto;
+        }
+
+        .fab-container.active .fab {
+            background: var(--sec); transform: rotate(45deg);
+        }
+
+        .note-card {
+            padding: 1.25rem; border-radius: 12px; border: 1px solid var(--border); margin-bottom: 1rem; cursor: pointer; transition: var(--transition); background: var(--card); box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+        }
+        .note-card:hover { transform: translateY(-2px); box-shadow: 0 4px 6px rgba(0,0,0,0.05); border-color: var(--pri); }
+        .note-card h4 { margin: 0 0 0.5rem 0; color: var(--pri); font-weight: 700; }
+        .note-card p { margin: 0; font-size: 0.9rem; color: var(--sec); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+
+        /* Markdown Styles */
+        #v-note-content h1, #v-note-content h2, #v-note-content h3 { margin-top: 1rem; margin-bottom: 0.5rem; color: var(--pri); }
+        #v-note-content ul, #v-note-content ol { padding-left: 1.5rem; margin-bottom: 1rem; }
+        #v-note-content p { margin-bottom: 1rem; }
+        #v-note-content code { background: var(--bg); padding: 0.2rem 0.4rem; border-radius: 4px; font-family: monospace; }
+        #v-note-content pre { background: var(--bg); padding: 1rem; border-radius: 8px; overflow-x: auto; margin-bottom: 1rem; }
+        #v-note-content blockquote { border-left: 4px solid var(--pri); padding-left: 1rem; margin-left: 0; font-style: italic; color: var(--sec); }
+
+        .checklist-item {
+            display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.5rem; padding: 0.5rem; background: var(--bg); border-radius: 8px;
+        }
+        .checklist-item input[type="checkbox"] { flex-shrink: 0; }
+        .checklist-item .text { flex: 1; }
+        .checklist-item .qty { font-size: 0.8rem; color: var(--sec); font-weight: bold; background: var(--card); padding: 4px 12px; border-radius: 4px; min-width: 40px; text-align: center; }
+
+        .e-checklist-item {
+            display: flex; gap: 0.5rem; margin-bottom: 0.75rem; align-items: center;
+        }
+
+        .drawing-placeholder {
+            aspect-ratio: 16/9; background: var(--bg); border-radius: 12px; display: flex; align-items: center; justify-content: center; color: var(--sec); border: 2px dashed var(--border); margin-bottom: 1rem;
+        }
+
+        .search-input {
+            margin-bottom: 0.75rem; padding: 0.75rem 1rem; font-size: 0.95rem; border: 2px solid var(--border); border-radius: 12px; background: var(--bg); transition: var(--transition); width: 100%; box-sizing: border-box;
+        }
+        .search-input:focus { background: var(--card); border-color: var(--pri); }
+
+        .checkbox-container {
+            display: flex; align-items: center; gap: 0.75rem; margin-bottom: 1rem; cursor: pointer; user-select: none; font-weight: 600; color: var(--text);
+        }
+        input[type="checkbox"] { width: 1.25rem; height: 1.25rem; border-radius: 6px; border: 2px solid var(--border); cursor: pointer; margin: 0; }
+
+        @media (max-width: 480px) {
+            .btn-grid { gap: 1rem; }
+            .nav-btn { padding: 1.25rem 0.75rem; font-size: 1rem; }
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h2>FinTrack</h2>
+        <button class="theme-btn" data-onclick="toggleTheme()" id="theme-btn">Theme</button>
+    </div>
+
+    <div class="container">
+        <!-- Auth Section -->
+        <div id="auth-section" class="card">
+            <h3 style="text-align:center; margin-top: 0;">Device Connection</h3>
+            <p style="text-align:center; color: var(--sec); font-size: 0.9rem;">Authorize this session using the mobile app.</p>
+            <div id="qr-container" style="text-align:center; min-height: 200px; display: flex; align-items: center; justify-content: center;">
+                <p>Loading QR...</p>
+            </div>
+            <div id="log">Ready</div>
+        </div>
+
+        <!-- Navigation Section -->
+        <div id="nav-section" class="hidden">
+            <div class="btn-grid">
+                <button class="nav-btn" data-onclick="showScreen('add')">
+                    <span style="font-size: 1.75rem">➕</span>
+                    <span>Add Entry</span>
+                </button>
+                <button class="nav-btn" data-onclick="showScreen('list')">
+                    <span style="font-size: 1.75rem">📋</span>
+                    <span>History</span>
+                </button>
+                <button class="nav-btn" data-onclick="showScreen('export')" style="grid-column: span 2; flex-direction: row; padding: 1.25rem; margin-bottom: -0.75rem;">
+                    <span style="font-size: 1.25rem">📤</span>
+                    <span>Export Data</span>
+                </button>
+                <button class="nav-btn" data-onclick="showScreen('notes')" style="grid-column: span 2; flex-direction: row; padding: 1.25rem;">
+                    <span style="font-size: 1.5rem">📝</span>
+                    <span>Notes</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Add Transaction Section -->
+        <div id="add-section" class="hidden">
+            <button class="back-btn" data-onclick="showScreen('nav')">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
+                Back to Menu
+            </button>
+            <div class="card">
+                <div class="type-bar">
+                    <button class="type-btn active" id="btn-expense" data-onclick="setType('expense')">Expense</button>
+                    <button class="type-btn" id="btn-income" data-onclick="setType('income')">Income</button>
+                    <button class="type-btn" id="btn-transfer" data-onclick="setType('transfer')">Transfer</button>
+                </div>
+                <form id="txn-form">
+                    <div style="display:flex; gap:1.25rem">
+                        <div style="flex:1"><label>Date</label><input type="date" id="date" required></div>
+                        <div style="flex:1"><label>Time</label><input type="time" id="time" required></div>
+                    </div>
+
+                    <label>Amount</label>
+                    <input type="number" step="0.01" id="amount" required placeholder="0.00">
+
+                    <label id="lbl-acc">Account</label>
+                    <input type="text" class="search-input" id="search-account" placeholder="Search account..." data-oninput="renderAccounts('account', this.value)">
+                    <select id="account" required data-onchange="handleAcc()"></select>
+
+                    <div id="row-party" class="hidden"><label id="lbl-party">Party</label><select id="party"></select></div>
+
+                    <div id="row-to-acc" class="hidden">
+                        <label>To Account</label>
+                        <input type="text" class="search-input" id="search-to-account" placeholder="Search to-account..." data-oninput="renderAccounts('to-account', this.value)">
+                        <select id="to-account" data-onchange="handleAcc()"></select>
+                        <div id="row-to-party" class="hidden"><label>To Party</label><select id="to-party"></select></div>
+                    </div>
+
+                    <div id="row-cat">
+                        <label>Category</label>
+                        <input type="text" class="search-input" id="search-category" placeholder="Search category..." data-oninput="renderCats(this.value)">
+                        <select id="category"></select>
+                    </div>
+
+                    <label>Tag (Optional)</label><select id="tag"><option value="">No Tag</option></select>
+
+                    <div id="row-sub" style="margin-top: 1.5rem;">
+                        <label class="checkbox-container">
+                            <input type="checkbox" id="is-sub" data-onchange="handleSubCheckboxChange()">
+                            <span id="lbl-is-sub">This is a subscription</span>
+                        </label>
+
+                        <div id="sub-details" class="hidden" style="margin-left: 1.5rem; padding-left: 1rem; border-left: 2px solid var(--border); margin-bottom: 1rem;">
+                            <label class="checkbox-container">
+                                <input type="checkbox" id="is-existing-sub" data-onchange="handleExistingSubChange()">
+                                <span id="lbl-is-existing-sub">Existing subscription</span>
+                            </label>
+
+                            <div id="existing-sub-dropdown" class="hidden">
+                                <label id="lbl-sub-select">Select Subscription</label><select id="sub-select" data-onchange="handleSubSelectChange()"></select>
+                            </div>
+                            <div id="new-sub-details">
+                                <label id="lbl-sub-name">Subscription Name</label><input type="text" id="sub-name" placeholder="Name">
+                                <label>Frequency (Months)</label><input type="number" id="sub-freq" min="1" placeholder="1">
+                            </div>
+                        </div>
+                    </div>
+
+                    <label>Note</label><input type="text" id="note" placeholder="What was this for?">
+                    <button type="submit" class="submit-btn" id="save-btn">Save Record</button>
+                </form>
+            </div>
+        </div>
+
+        <!-- History Section -->
+        <div id="list-section" class="hidden">
+            <button class="back-btn" data-onclick="showScreen('nav')">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
+                Back to Menu
+            </button>
+            <div class="card" style="padding:0; overflow:auto;">
+                <table id="txn-table">
+                    <thead><tr><th>Date</th><th>Detail</th><th style="text-align:right">Amount</th></tr></thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Export Section -->
+        <div id="export-section" class="hidden">
+            <button class="back-btn" data-onclick="showScreen('nav')">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
+                Back to Menu
+            </button>
+            <div class="card">
+                <div class="tab-bar">
+                    <button id="tab-txns" class="tab-btn active" data-onclick="setExportTab('txns')">Transactions</button>
+                    <button id="tab-bal" class="tab-btn" data-onclick="setExportTab('bal')">Balances</button>
+                </div>
+
+                <div id="export-txns">
+                    <div class="filter-group">
+                        <label>Date Range (Mandatory)</label>
+                        <div style="display:flex; gap:1rem">
+                            <input type="date" id="exp-start">
+                            <input type="date" id="exp-end">
+                        </div>
+                    </div>
+
+                    <div class="filter-group">
+                        <label>Accounts (Major, Micro)</label>
+                        <select id="exp-major" multiple data-onchange="updateCheckmarks(this); refreshExportDropdowns()"></select>
+                        <select id="exp-micro" multiple data-onchange="updateCheckmarks(this)" style="margin-top:0.75rem"></select>
+                    </div>
+
+                    <div class="filter-group">
+                        <label>Categories (Income/Expense)</label>
+                        <select id="exp-cat" multiple data-onchange="updateCheckmarks(this)"></select>
+                    </div>
+
+                    <div class="filter-group">
+                        <label>Tags</label>
+                        <select id="exp-tag" multiple data-onchange="updateCheckmarks(this)"></select>
+                    </div>
+
+                    <div class="filter-group">
+                        <label>Notes Containing (comma separated)</label>
+                        <input type="text" id="exp-notes" placeholder="e.g. rent, groceries">
+                    </div>
+
+                    <div class="filter-group">
+                        <label>Subscriptions</label>
+                        <select id="exp-sub" multiple data-onchange="updateCheckmarks(this)"></select>
+                    </div>
+                </div>
+
+                <div id="export-bal" class="hidden">
+                    <div class="filter-group">
+                        <label>As Of Date (Mandatory)</label>
+                        <input type="date" id="exp-asof">
+                    </div>
+                    <div class="filter-group">
+                        <label>Account Selection</label>
+                        <select id="bal-major" multiple data-onchange="updateCheckmarks(this); refreshBalDropdowns()"></select>
+                        <select id="bal-minor" multiple data-onchange="updateCheckmarks(this); refreshBalDropdowns()" style="margin-top:0.75rem"></select>
+                        <select id="bal-micro" multiple data-onchange="updateCheckmarks(this)" style="margin-top:0.75rem"></select>
+                    </div>
+                </div>
+
+                <button id="dl-btn" class="submit-btn" data-onclick="handleExport()">Download CSV</button>
+            </div>
+        </div>
+
+        <!-- Notes Section -->
+        <div id="notes-section" class="hidden">
+            <button class="back-btn" data-onclick="showScreen('nav')">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
+                Back to Menu
+            </button>
+
+            <div style="display: flex; gap: 1.5rem; height: 70vh;">
+                <!-- Left Pane: Notebooks -->
+                <div style="width: 250px; background: var(--card); border-radius: var(--rad); border: 1px solid var(--border); display: flex; flex-direction: column; overflow: hidden;">
+                    <div style="padding: 1rem; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; background: var(--bg);">
+                        <span style="font-weight: 800; font-size: 0.8rem; text-transform: uppercase; color: var(--sec);">Notebooks</span>
+                        <button data-onclick="createNotebook()" style="background:none; border:none; color:var(--pri); cursor:pointer; font-size:1.2rem; font-weight:bold;">+</button>
+                    </div>
+                    <div id="notebooks-list" style="flex: 1; overflow-y: auto; padding: 0.5rem;"></div>
+                </div>
+
+                <!-- Right Pane: Notes -->
+                <div style="flex: 1; display: flex; flex-direction: column; gap: 1rem;">
+                    <div style="position: relative;">
+                        <input type="text" id="notes-search" class="search-input" placeholder="Search notes..." data-oninput="renderNotes(this.value)">
+                    </div>
+                    <div id="notes-list" style="flex: 1; overflow-y: auto;"></div>
+                </div>
+            </div>
+
+            <div class="fab-container" id="notes-fab-container">
+                <button class="fab-sub" data-onclick="showNoteEditorWithParams('checklist')">📋 Checklist</button>
+                <button class="fab-sub" data-onclick="showNoteEditorWithParams('text')">📝 Text</button>
+                <button class="fab" data-onclick="toggleFabMenu()">+</button>
+            </div>
+        </div>
+
+        <!-- View Note Section -->
+        <div id="note-view-section" class="hidden">
+            <div style="display:flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+                <button class="back-btn" data-onclick="showScreen('notes')" style="margin-bottom: 0;">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
+                    Back
+                </button>
+                <div style="position: relative;">
+                    <button class="theme-btn" data-onclick="toggleNoteMenu()" style="border-radius: 12px; padding: 0.4rem 0.75rem;">⋮</button>
+                    <div id="note-menu" class="card hidden" style="position: absolute; right: 0; top: 2.5rem; z-index: 101; padding: 0.5rem; min-width: 120px; box-shadow: 0 4px 6px rgba(0,0,0,0.1);">
+                        <button data-onclick="confirmDeleteNote()" style="color: var(--exp); background: none; border: none; width: 100%; text-align: left; padding: 0.5rem; cursor: pointer; font-weight: bold;">Delete Note</button>
+                    </div>
+                </div>
+            </div>
+            <div class="card">
+                <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 0.5rem;">
+                    <h3 id="v-note-title" style="margin:0; font-weight: 800; color: var(--pri);"></h3>
+                    <div id="v-note-dates" style="font-size: 0.7rem; color: var(--sec); text-align: right;"></div>
+                </div>
+                <div id="v-note-content" style="font-size: 1.05rem;"></div>
+            </div>
+            <button class="fab" id="edit-note-btn" style="background: var(--sec)">✏️</button>
+        </div>
+
+        <!-- Edit Note Section -->
+        <div id="note-edit-section" class="hidden">
+            <button class="back-btn" data-onclick="showScreen('notes')">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
+                Cancel
+            </button>
+            <div class="card">
+                <label>Header</label>
+                <input type="text" id="e-note-title" placeholder="Note Title">
+
+                <label>Type</label>
+                <select id="e-note-type" data-onchange="handleNoteTypeChange()">
+                    <option value="text">Text / Markdown</option>
+                    <option value="checklist">Checklist</option>
+                </select>
+
+                <div id="e-note-text-container">
+                    <label>Content</label>
+                    <textarea id="e-note-content" rows="24" placeholder="Write your note here..."></textarea>
+                </div>
+
+                <div id="e-note-checklist-container" class="hidden">
+                    <label>Items</label>
+                    <div id="e-checklist-items"></div>
+                    <button class="theme-btn" data-onclick="addChecklistItem()" style="margin-top: 1rem;">+ Add Item</button>
+                </div>
+
+                <button class="submit-btn" id="save-note-btn" data-onclick="saveNote()">Save Note</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="/app.js"></script>
+</body>
+</html>

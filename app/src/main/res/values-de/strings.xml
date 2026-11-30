@@ -1,0 +1,258 @@
+<!--
+ * FinTrack
+ * Copyright (C) 2026 Bhuvan (app.upstream242@passmail.com)
+ * SPDX-License-Identifier: GPL-3.0-or-later
+
+ This program is free software; you can redistribute it and/or modify
+ it under the terms of the GNU General Public License as published by
+ the Free Software Foundation; either version 2 of the License, or
+ (at your option) any later version.
+
+ This program is distributed in the hope that it will be useful,
+ but WITHOUT ANY WARRANTY; without even the implied warranty of
+ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ GNU General Public License for more details.
+-->
+
+<resources>
+    <string name="app_name">FinTrack</string>
+
+    <!-- Menu -->
+    <string name="menu_home">Startseite</string>
+    <string name="menu_summary">Übersicht</string>
+    <string name="menu_import">Kontoauszug importieren</string>
+    <string name="menu_credit_cards">Kreditkarten</string>
+    <string name="menu_subscriptions">Kredite &amp; Abonnements</string>
+    <string name="menu_performance">Leistung</string>
+    <string name="menu_categories">Kategorien &amp; Konten</string>
+    <string name="menu_templates">Vorlagen</string>
+    <string name="menu_tags">Tags</string>
+    <string name="menu_budgets">Budgets</string>
+    <string name="menu_notes">Notizen</string>
+    <string name="menu_tutorial">Tutorial &amp; Anleitung</string>
+    <string name="menu_permissions">Berechtigungen</string>
+    <string name="menu_settings">Einstellungen</string>
+    <string name="menu_database">Datenbank</string>
+    <string name="menu_contact">Kontaktieren Sie uns</string>
+    <string name="menu_analysis">Analyse</string>
+    <string name="menu_entries">Einträge</string>
+    <string name="menu_assets">Vermögenswerte/Verbindlichkeiten</string>
+    <string name="menu_transactions">Transaktionen</string>
+
+    <!-- Buttons -->
+    <string name="btn_back">Zurück</string>
+    <string name="btn_save">Speichern</string>
+    <string name="btn_delete">Löschen</string>
+    <string name="btn_cancel">Abbrechen</string>
+    <string name="btn_done">Fertig</string>
+    <string name="btn_ok">OK</string>
+    <string name="btn_add">Hinzufügen</string>
+    <string name="btn_edit">Bearbeiten</string>
+    <string name="btn_confirm">Bestätigen</string>
+    <string name="btn_duplicate">Duplizieren</string>
+    <string name="btn_proceed">Fortfahren</string>
+    <string name="btn_enable">Aktivieren</string>
+    <string name="btn_record">Aufzeichnen</string>
+    <string name="btn_create">Erstellen</string>
+    <string name="btn_search">Suchen</string>
+    <string name="btn_apply">Anwenden</string>
+    <string name="btn_modify">Bearbeiten</string>
+
+    <!-- Labels -->
+    <string name="label_income">Einnahmen</string>
+    <string name="label_expense">Ausgaben</string>
+    <string name="label_transfer">Überweisung</string>
+    <string name="label_amount">Betrag</string>
+    <string name="label_date">Datum</string>
+    <string name="label_time">Zeit</string>
+    <string name="label_note">Notiz</string>
+    <string name="label_tags">Tags</string>
+    <string name="label_search">Suchen</string>
+    <string name="label_net_position">Netto-Position</string>
+    <string name="label_top_expenses">Top Ausgaben</string>
+    <string name="label_net">Netto</string>
+    <string name="label_insights">Smart Insights</string>
+    <string name="label_dashboard_accounts">Dashboard Konten</string>
+    <string name="label_budget_performance">Budget Leistung</string>
+    <string name="label_search_placeholder">Suchen...</string>
+    <string name="label_name">Name</string>
+    <string name="label_category">Kategorie</string>
+    <string name="label_account">Konto</string>
+    <string name="label_major_head">Hauptüberschrift</string>
+    <string name="label_minor_head">Unterüberschrift</string>
+    <string name="label_credit_limit">Kreditlimit</string>
+    <string name="label_password">Passwort</string>
+    <string name="label_confirm_password_plain">Passwort bestätigen</string>
+    <string name="label_merchant_name">Händlername</string>
+    <string name="label_invoice_no">Rechnungs-Nr.</string>
+    <string name="label_due_day_x">Fälligkeitstage</string>
+    <string name="label_currency">Währung</string>
+    <string name="label_notes">Notizen</string>
+    <string name="label_total_tenure">Laufzeit</string>
+    <string name="label_annual_rate_pct">Zinssatz</string>
+    <string name="label_frequency">Häufigkeit</string>
+    <string name="label_monthly">Monatlich</string>
+    <string name="label_quarterly">Vierteljährlich</string>
+    <string name="label_half_yearly">Halbjährlich</string>
+    <string name="label_yearly">Jährlich</string>
+    <string name="label_custom">Individuell</string>
+    <string name="label_days">Tag/e</string>
+    <string name="label_weeks">Woche/n</string>
+    <string name="label_months">Monat/e</string>
+    <string name="label_years">Jahr/e</string>
+    <string name="label_periodic_emi">Monatliche Rate</string>
+    <string name="label_borrowing">Kreditaufnahme</string>
+    <string name="label_lending">Kreditvergabe</string>
+    <string name="label_principal">Kapital</string>
+
+    <string name="label_operation">Operation</string>
+    <string name="label_add_op">Addieren</string>
+    <string name="label_less_op">Abziehen</string>
+    <string name="label_multiply_op">Multiplizieren</string>
+    <string name="label_divide_op">Dividieren</string>
+    <string name="label_subtotal">Zwischensumme</string>
+    <string name="label_grand_total">Gesamtsumme</string>
+
+    <!-- Settings -->
+    <string name="settings_appearance">Erscheinungsbild</string>
+    <string name="settings_theme">Thema</string>
+    <string name="settings_color">Farbe</string>
+    <string name="settings_language">Sprache</string>
+    <string name="settings_advanced_trackers">Erweiterte Tracker</string>
+    <string name="settings_negotiation">Verhandlungs-Tracker</string>
+    <string name="settings_merchant">Händler-Tracker</string>
+    <string name="settings_discretionary">Ermessensausgaben</string>
+    <string name="settings_financial_behavior">Finanzverhalten</string>
+    <string name="settings_security">Sicherheit</string>
+    <string name="settings_app_lock">App-Sperre (Biometrie/PIN)</string>
+    <string name="settings_disable_screenshot">Screenshot deaktivieren</string>
+    <string name="settings_delete_protection">Löschschutz für Transaktionen</string>
+    <string name="settings_decimal_places">Dezimalstellen</string>
+    <string name="settings_decimal_suffix">Stellen</string>
+
+    <!-- Titles & Messages -->
+    <string name="title_confirm_delete">Löschen bestätigen</string>
+    <string name="title_success">Erfolg</string>
+    <string name="title_error">Fehler</string>
+    <string name="title_budgets">Budgets</string>
+    <string name="title_templates">Vorlagen</string>
+    <string name="title_statement">Aufstellung</string>
+    <string name="title_loans">Kredite</string>
+    <string name="title_add_rule">Automatisierungsregel hinzufügen</string>
+    <string name="title_automation_rules">Automatisierungsregeln</string>
+    <string name="title_import_csv">Kontoauszug importieren (CSV/Excel)</string>
+    <string name="title_select_invoices">Rechnungen auswählen</string>
+
+    <string name="msg_saved_success">Transaktion erfolgreich gespeichert!</string>
+    <string name="msg_delete_confirm_txn">Sind Sie sicher, dass Sie diese Transaktion dauerhaft löschen möchten? Dies kann nicht rückgängig gemacht werden.</string>
+    <string name="msg_no_templates">Keine Vorlagen gefunden.</string>
+    <string name="msg_no_active_loans">Keine aktiven Kredite gefunden.</string>
+    <string name="msg_no_data">Keine Daten für den ausgewählten Zeitraum.</string>
+
+    <string name="shortcut_add_entry_short">Eintrag hinzufügen</string>
+    <string name="shortcut_add_entry_long">Eine neue Transaktion hinzufügen</string>
+    <string name="shortcut_quick_entry_short">Schnell-Eintrag</string>
+    <string name="shortcut_quick_entry_long">Eine schnelle Transaktion aufzeichnen</string>
+    <string name="btn_save_and_new">Speichern und Neu</string>
+    <string name="menu_investments">Investitionen</string>
+    <string name="label_current_value">Aktueller Wert</string>
+    <string name="label_adjustment_category">Anpassungskategorie</string>
+    <string name="msg_investment_record_confirm">Differenzen werden als Einnahmen- oder Ausgabeneinträge gebucht und die Kontostände werden an die eingegebenen aktuellen Werte angepasst. Möchten Sie fortfahren?</string>
+    <string name="msg_adjustment_category_missing">Bitte wählen Sie eine Kategorie für alle Zeilen mit einer Differenz aus. Zeilen ohne Kategorie werden übersprungen.</string>
+
+    <!-- Financial Goals -->
+    <string name="goal_title_financial_goals">Finanzielle Ziele</string>
+    <string name="goal_recurring_rules">Wiederkehrende Regeln</string>
+    <string name="goal_add_goal">Ziel hinzufügen</string>
+    <string name="goal_total_savings_progress">Gesamter Sparfortschritt</string>
+    <string name="goal_saved_format">Gespart: %1$s</string>
+    <string name="goal_target_format">Ziel: %1$s</string>
+    <string name="goal_no_goals_created">Noch keine finanziellen Ziele erstellt. Tippen Sie auf „+“, um eines hinzuzufügen!</string>
+    <string name="goal_no_deadline">Keine Frist</string>
+    <string name="goal_expired">Abgelaufen</string>
+    <string name="goal_due_today">Heute fällig</string>
+    <string name="goal_days_left">%1$d Tage übrig</string>
+    <string name="goal_months_left">%1$d Monate übrig</string>
+    <string name="goal_years_left">%1$d Jahre übrig</string>
+    <string name="goal_delete_goal">Ziel löschen</string>
+    <string name="goal_options">Optionen</string>
+    <string name="goal_create_financial_goal">Finanzielles Ziel erstellen</string>
+    <string name="goal_name_hint">Zielname (z. B. Neues Auto)</string>
+    <string name="goal_target_amount">Zielbetrag</string>
+    <string name="goal_target_date_hint">Zieldatum (JJJJ-MM-TT)</string>
+    <string name="goal_accounts_funding">Konten zur Finanzierung dieses Ziels</string>
+    <string name="goal_no_funds_allocated">Noch keine Mittel von Konten zugewiesen.</string>
+    <string name="goal_allocation_history">Zuweisungsverlauf</string>
+    <string name="goal_allocation_history_desc">Verlauf manueller Zuweisungen, wiederkehrender Regeln und Transaktionen.</string>
+    <string name="goal_no_allocation_history">Kein Zuweisungsverlauf aufgezeichnet.</string>
+    <string name="goal_allocation_transaction">Zuweisungstransaktion</string>
+    <string name="goal_transaction_visibility">Transaktionssichtbarkeit</string>
+    <string name="goal_tap_transaction_details">Tippen Sie auf eine Transaktion, um Details anzuzeigen.</string>
+    <string name="goal_no_transactions_linked">Noch keine Transaktionen mit diesem Ziel verknüpft.</string>
+    <string name="goal_allocate_funds">Geld von Konten zuweisen</string>
+    <string name="goal_allocate_funds_title">Mittel zuweisen zu %1$s</string>
+    <string name="goal_amount_to_allocate">Zu Zuweisender Betrag</string>
+    <string name="goal_recurring_auto_contributions">Wiederkehrende automatische Beiträge</string>
+    <string name="goal_add_rule">Regel hinzufügen</string>
+    <string name="goal_no_rules_set">Keine wiederkehrenden Beitragsregeln festgelegt.</string>
+    <string name="goal_unknown_goal">Unbekanntes Ziel</string>
+    <string name="goal_add_recurring_contribution">Wiederkehrenden Zielbeitrag hinzufügen</string>
+    <string name="goal_select_goal">Ziel auswählen</string>
+    <string name="goal_frequency_format">Häufigkeit: %1$s (Tag %2$d)</string>
+    <string name="goal_trigger_day_hint">Auslösetag / Datum (z. B. 1)</string>
+    <string name="goal_save_rule">Regel speichern</string>
+    <string name="goal_checkbox_this_is_for_goal">Dies ist für ein Ziel</string>
+    <string name="label_transaction">Transaktion</string>
+    <string name="goal_select_account">Konto auswählen</string>
+    <string name="goal_btn_allocate">Zuweisen</string>
+    <string name="goal_unknown">Unbekannt</string>
+    <string name="btn_catchup_missing_entries">%1$d fehlende Einträge nachholen</string>
+    <string name="title_catchup_missing_entries">Fehlende Einträge nachholen</string>
+    <string name="msg_catchup_missing_entries">%1$d fehlende Periode(n) seit dem letzten Eintrag für \'%2$s\' gefunden. Möchten Sie diese fehlenden Einträge buchen?</string>
+    <string name="msg_catchup_success">%1$d Nachholeintrag(-e) für %2$s erfolgreich aufgezeichnet</string>
+    <string name="msg_catchup_already_uptodate">Das Abonnement \'%1$s\' ist bereits auf dem neuesten Stand. Keine fehlenden Einträge nachzuholen.</string>
+    <string name="btn_catch_up">Nachholen</string>
+
+    <!-- Fixed Deposits -->
+    <string name="fd_title_dashboard">Festgeld-Dashboard</string>
+    <string name="fd_no_active_fds">Noch keine aktiven Festgelder erfasst.</string>
+    <string name="fd_acc_last_4">Festgeld Kto. Letzte 4: %1$s</string>
+    <string name="fd_minor_head">Unterkategorie: %1$s</string>
+    <string name="fd_maturity_days_left">Fälligkeit: %1$s (noch %2$d Tage)</string>
+    <string name="fd_maturity_date">Fälligkeit: %1$s</string>
+    <string name="fd_na">N/A</string>
+    <string name="fd_initial">Anfangssumme: %1$s</string>
+    <string name="fd_outstanding">Ausstehend: %1$s</string>
+    <string name="menu_fixed_deposits">Festgelder</string>
+
+    <!-- Goals Localization -->
+    <string name="menu_goals">Ziele</string>
+    <string name="goal_see_account_balances">Kontostände anzeigen</string>
+    <string name="goal_transfer_funds_between_accounts">Guthaben zwischen Konten übertragen</string>
+    <string name="goal_actual_balance">Tatsächlicher Kontostand: %1$s</string>
+    <string name="goal_allocated_to_goal">Dem Ziel zugewiesen: %1$s</string>
+    <string name="goal_true_balance_available">Echter Kontostand (Verfügbar): %1$s</string>
+    <string name="goal_source_allocation">%1$s-Zuweisung</string>
+    <string name="goal_history_date_account">%1$s | Konto: %2$s</string>
+    <string name="goal_txn_date_account">%1$s | Konto: %2$s</string>
+    <string name="goal_transfer_allocation_title">Zuweisung übertragen für %1$s</string>
+    <string name="goal_from_account_allocated">Von Konto (Zugewiesen: %1$s)</string>
+    <string name="goal_select_source_account">Quellkonto auswählen</string>
+    <string name="goal_account_allocated_format">%1$s (Zugewiesen: %2$s)</string>
+    <string name="goal_to_account">Auf Konto</string>
+    <string name="goal_select_destination_account">Zielkonto auswählen</string>
+    <string name="goal_transfer_amount">Übertragungsbetrag</string>
+    <string name="goal_btn_transfer">Übertragen</string>
+    <string name="goal_account_balance_format">%1$s (Guthaben: %2$s)</string>
+    <string name="goal_rule_account_amt">Konto: %1$s | Betrag: %2$s</string>
+    <string name="goal_rule_freq_day">Häufigkeit: %1$s (Tag %2$d)</string>
+    <string name="goal_frequency_label">Häufigkeit: %1$s</string>
+    <string name="goal_account_balances_allocations_title">Kontostände &amp; Zielzuweisungen</string>
+    <string name="goal_actual_account_balance">Tatsächlicher Kontostand: %1$s</string>
+    <string name="goal_allocations_label">Zuweisungen:</string>
+    <string name="goal_true_available_balance">Echt verfügbarer Kontostand: %1$s</string>
+
+    <!-- Settings Tab Order -->
+    <string name="settings_tab_home_fixed">Tab 1: %1$s (Fest)</string>
+    <string name="settings_tab_format">Tab %1$d: %2$s</string>
+</resources>

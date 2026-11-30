@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+ * FinTrack
+ * Copyright (C) 2026 Bhuvan (app.upstream242@passmail.com)
+ * SPDX-License-Identifier: GPL-3.0-or-later
+
+ This program is free software; you can redistribute it and/or modify
+ it under the terms of the GNU General Public License as published by
+ the Free Software Foundation; either version 2 of the License, or
+ (at your option) any later version.
+
+ This program is distributed in the hope that it will be useful,
+ but WITHOUT ANY WARRANTY; without even the implied warranty of
+ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ GNU General Public License for more details.
+-->
+
+
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="add_entry"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_add"
+        android:shortcutShortLabel="@string/shortcut_add_entry_short"
+        android:shortcutLongLabel="@string/shortcut_add_entry_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.openapps.fintrack"
+            android:targetClass="com.openapps.fintrack.MainActivity">
+            <extra
+                android:name="navigate_to"
+                android:value="add_transaction" />
+        </intent>
+        <categories android:name="android.shortcut.conversation" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="purge_keys"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_purge"
+        android:shortcutShortLabel="@string/shortcut_purge_keys_short"
+        android:shortcutLongLabel="@string/shortcut_purge_keys_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.openapps.fintrack"
+            android:targetClass="com.openapps.fintrack.EmergencyPurgeActivity" />
+    </shortcut>
+</shortcuts>
