@@ -38,15 +38,18 @@ set(GGML_OPENMP_FETCH      OFF CACHE BOOL "" FORCE)
 if(ANDROID)
     set(GGML_BACKEND_DL        ON CACHE BOOL "" FORCE)
     set(GGML_CPU_ALL_VARIANTS  ON CACHE BOOL "" FORCE)
-    if(ANDROID_ABI STREQUAL "x86_64")
-        set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
-    endif()
 endif()
+
+set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
+
+set(LLAMA_BUILD_COMMIT "aa16847d7" CACHE STRING "" FORCE)
+set(LLAMA_BUILD_NUMBER 13085       CACHE STRING "" FORCE)
+set(GIT_EXE OFF CACHE FILEPATH "" FORCE)
 
 add_compile_options(
     "-ffile-prefix-map=${CMAKE_SOURCE_DIR}=."
     "-ffile-prefix-map=${CMAKE_BINARY_DIR}=build")
-add_link_options("-Wl,--build-id=sha1")
+add_link_options("-Wl,--build-id=none")
 
 add_subdirectory(${FINTRACK_LLAMA_DIR} build-llama)
 

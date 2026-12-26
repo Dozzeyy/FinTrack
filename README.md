@@ -33,27 +33,10 @@ FinTrack is a robust, privacy-focused Android expense tracker designed to help y
 - **AI Assistant (on-device, offline - Beta):** Ask questions like "how much did I spend on fuel in the last 3 months?" or "what's my net worth?" in plain language. A local language model (llama.cpp, Qwen3) picks the right query, the app computes the figures from your encrypted database, and the model phrases the answer. Nothing leaves your phone.
 - **Salary comparison and Tax Calculator for Indian users** - Compare your old vs new salaries to analyze the difference.
 
-## 🤖 On-device AI Assistant
-
-Drawer → **AI Assistant**. Answers questions about the user's own data, entirely offline.
-
-**How it answers a question**
-1. A local model (default: Qwen3 4B Q4_K_M, Apache-2.0; Qwen3 1.7B for 4 GB phones) reads the question and replies with a *tool call* such as `{"tool":"totals","args":{"period":"last_month","category":"Fuel"}}`. Its output is constrained by a GBNF grammar built from the user's real category, account, tag and party names, so it can only produce valid calls.
-2. The app runs that tool as parameterised, read-only SQL over the SQLCipher database (same rules as the app's own balance queries: deleted and VOID lines excluded, base-currency amounts, transfers kept separate). All arithmetic (sums, averages, shares, differences, date ranges) is done here, not by the model.
-3. The model writes a short answer from those pre-computed facts. Every figure is also shown in a table under the reply, and any number in the answer that does not appear in the data is flagged.
-
-Tools: `totals`, `breakdown` (by category / merchant / account / tag / party / month / weekday), `transactions`, `compare`, `balances` (accounts, groups, net worth), `budgets`, `loans`, `credit_cards`, `dues`, `recurring`, `financial_health`, `goals`, `fixed_deposits`, `invoices`, `travel`, `vehicles`, `notes`.
-
-**Financial health check** (`financial_health`): computed entirely in code over the last 6 complete months — savings rate and trend, emergency fund in months of expenses (accounts marked as emergency fund, otherwise liquid asset accounts), loan repayments as a share of income, credit-card utilisation, budget adherence, subscription load, net-worth change, top spending categories and month-on-month spikes — each rated GOOD / WATCH / CONCERN against common rules of thumb, plus an overall score. The model explains the result and suggests one practical step per concern. Optional **Deep analysis** (chat menu) lets the model reason before answering these questions; slower.
-
-**Notes, travel, vehicles and more**: `notes` searches notes by keyword and, if the optional 84 MB notes-search model (nomic-embed-text v1.5, Apache-2.0, SHA-256 verified) is installed, by meaning; it also lists open to-dos from checklist notes, `[ ]` lines in text notes and upcoming trip checklists. `travel` covers dates, route, checklist and who paid; `vehicles` covers registration expiry and maintenance due/overdue by date or odometer, maintenance and fuel spending. Note vectors are kept in memory only and wiped on lock; nothing derived from your data is written to disk.
-
-**Learning over time (no training)**
+- **AI Learning over time (no training)**
 - *Memory*: say "remember that my salary comes on the 1st" or "forget what I said about Ravi". The assistant proposes the change and nothing is saved or removed until you confirm. Confirmed facts are included with every question. Manage them under ⋮ → Memory.
 - *Phrasing*: tap 👍 under a good answer to save the question and the lookup that answered it; similar questions are then handled the same way. 👎 removes it.
 - Both live in two tables (`ai_memory_facts`, `ai_examples`) inside the SQLCipher database, per profile, created on first use. They are deliberately not Room entities, so the schema version and Room identity hash are unchanged (fintrack-linux and existing backups are unaffected). The assistant's only write path is restricted to these two tables.
-
-The notes-search model is installed automatically together with the chat model (separate download queue, same Wi-Fi/mobile-data choice, SHA-256 verified).
 
 Every chat message is selectable and has a copy button; copied text is marked sensitive so Android 13+ hides it from clipboard previews.
 
