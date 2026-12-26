@@ -43,6 +43,11 @@ if(ANDROID)
     endif()
 endif()
 
+add_compile_options(
+    "-ffile-prefix-map=${CMAKE_SOURCE_DIR}=."
+    "-ffile-prefix-map=${CMAKE_BINARY_DIR}=build")
+add_link_options("-Wl,--build-id=sha1")
+
 add_subdirectory(${FINTRACK_LLAMA_DIR} build-llama)
 
 add_library(fintrack_llm SHARED fintrack_llm.cpp)

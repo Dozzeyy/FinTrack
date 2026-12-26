@@ -371,7 +371,7 @@ viewModel.runWithKeyAccess {
                     }
                     
                     Text(
-                        "v1.0.25",
+                        "v1.0.27",
                         modifier = Modifier.padding(16.dp),
                         style = MaterialTheme.typography.labelSmall,
                         color = Color.Gray

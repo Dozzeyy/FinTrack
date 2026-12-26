@@ -43,8 +43,8 @@ android {
         applicationId = "com.openapps.fintrack"
         minSdk = 26
         targetSdk = 37
-        versionCode = 15
-        versionName = "1.0.26"
+        versionCode = 16
+        versionName = "1.0.27"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -94,6 +94,7 @@ android {
 
     buildTypes {
         release {
+            vcsInfo.include = false
             isMinifyEnabled = true
             isShrinkResources = true
             //signingConfig = null
