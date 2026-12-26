@@ -8,6 +8,11 @@ set(CMAKE_C_STANDARD 11)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+add_compile_options(
+    "-ffile-prefix-map=${CMAKE_SOURCE_DIR}=."
+    "-ffile-prefix-map=${CMAKE_BINARY_DIR}=build")
+add_link_options("-Wl,--build-id=none")
+
 if(ANDROID AND (ANDROID_ABI STREQUAL "armeabi-v7a" OR ANDROID_ABI STREQUAL "x86"))
     add_library(fintrack_abi_stub SHARED abi_stub.c)
     return()
@@ -45,11 +50,6 @@ set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_COMMIT "aa16847d7" CACHE STRING "" FORCE)
 set(LLAMA_BUILD_NUMBER 13085       CACHE STRING "" FORCE)
 set(GIT_EXE OFF CACHE FILEPATH "" FORCE)
-
-add_compile_options(
-    "-ffile-prefix-map=${CMAKE_SOURCE_DIR}=."
-    "-ffile-prefix-map=${CMAKE_BINARY_DIR}=build")
-add_link_options("-Wl,--build-id=none")
 
 add_subdirectory(${FINTRACK_LLAMA_DIR} build-llama)
 
