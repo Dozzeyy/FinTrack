@@ -1,0 +1,4 @@
+[submodule "app/src/main/cpp/llama.cpp"]
+	path = app/src/main/cpp/llama.cpp
+	url = https://github.com/ggml-org/llama.cpp.git
+	# pinned to tag b13085 (commit aa16847d7c49c1094d076dc8e1cdd2413b485a98)
